@@ -6381,7 +6381,7 @@
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
-          "tested": true
+          "tested": false
         }
       ]
     }
