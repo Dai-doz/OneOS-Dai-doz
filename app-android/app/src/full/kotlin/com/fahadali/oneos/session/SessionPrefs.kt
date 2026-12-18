@@ -25,7 +25,8 @@ object SessionPrefs {
 
     internal fun p(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    enum class Source { GZ, ON_PHONE }
+    /** DOWNLOAD (0.5.57): the .img.gz is downloaded in the app by setup's first step ([ImageFetcher]); then GZ. */
+    enum class Source { GZ, ON_PHONE, DOWNLOAD }
 
     data class PickedImage(
         val uri: Uri,
@@ -235,6 +236,14 @@ object SessionPrefs {
     fun fullLogs(ctx: Context): Boolean = p(ctx).getBoolean("full_logs", false)
     fun setFullLogs(ctx: Context, enabled: Boolean) { p(ctx).edit().putBoolean("full_logs", enabled).apply() }
 
+    /**
+     * Save logs after each session (Settings / Advanced), on by default. Off (owner 12-16: "a permanent toggle where it
+     * skips logs": he waited ~30 s after every return to tap Skip saving logs) means Readiness does not start the
+     * collection by itself; Last session can still save that session's logs until the next switch, as after Skip.
+     */
+    fun autoLogs(ctx: Context): Boolean = p(ctx).getBoolean("auto_logs", true)
+    fun setAutoLogs(ctx: Context, enabled: Boolean) { p(ctx).edit().putBoolean("auto_logs", enabled).apply() }
+
     /** Anonymous usage count (Settings / Advanced): on by default; off never sends the daily check-in. Kept by [UsageCheckIn]. */
     fun usageCount(ctx: Context): Boolean = UsageCheckIn.enabled(ctx)
     fun setUsageCount(ctx: Context, enabled: Boolean) = UsageCheckIn.setEnabled(ctx, enabled)
@@ -242,6 +251,16 @@ object SessionPrefs {
     /** Share my files (Settings / Advanced), `ONEOS_SHARE_FILES` for every launch: off by default; on shows One UI's DCIM, Pictures, Download, Documents, Movies and Music in the other system. */
     fun shareFiles(ctx: Context): Boolean = p(ctx).getBoolean("share_files", false)
     fun setShareFiles(ctx: Context, enabled: Boolean) { p(ctx).edit().putBoolean("share_files", enabled).apply() }
+
+    /**
+     * Interface style (Settings): [UI_CLASSIC] (default) or [UI_NEW], the New look by wr3cckl3ss (the systems
+     * drum, the setup timeline, the system page grid and the restyled cards). Each screen reads it when it opens.
+     */
+    const val UI_CLASSIC = "classic"
+    const val UI_NEW = "new"
+    fun uiStyle(ctx: Context): String = p(ctx).getString("ui_style", UI_CLASSIC).takeIf { it == UI_NEW } ?: UI_CLASSIC
+    fun setUiStyle(ctx: Context, style: String) { p(ctx).edit().putString("ui_style", if (style == UI_NEW) UI_NEW else UI_CLASSIC).apply() }
+    fun newLook(ctx: Context): Boolean = uiStyle(ctx) == UI_NEW
 
     fun heatCap(ctx: Context): Boolean = p(ctx).getBoolean("heat_cap", true)
 

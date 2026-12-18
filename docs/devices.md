@@ -55,10 +55,14 @@ SM-A066, MT6835
 | Infinity-X 4.1 | 🔲 not tested yet |
 | LineageOS 24 | 🔲 not tested yet |
 | HyperOS | 🔲 not tested yet |
+| HyperOS 4 Global | 🔲 not tested yet |
 | OxygenOS 16 | 🔲 not tested yet |
 | Nothing OS 5 (A series) | 🔲 not tested yet |
-| OriginOS 7 | 🔲 not tested yet |
 | PixelOS 17, POCO F7 build | 🔲 not tested yet |
+| Evolution X 17 | 🔲 not tested yet |
+| Android 18 Developer Preview | 🔲 not tested yet |
+| OriginOS 7 | 🔲 not tested yet |
+| Pixel 18 | 🔲 not tested yet |
 | One UI 9.5 | 🔲 not tested yet |
 
 ## Galaxy A15
