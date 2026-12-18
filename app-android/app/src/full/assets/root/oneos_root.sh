@@ -1954,10 +1954,11 @@ do_launch() {
     form=$4
     model=$(getprop ro.product.model)
     case "$model" in "$1"*) ;; *) refuse "this phone ($model) is not a $1" ;; esac
-    # The One UI 9 port is built on A14 firmware, so ro.product.device is a14 while
-    # the model and bootloader still identify the A12s. A real A14 has model SM-A145*.
+    # The One UI 9 port uses A14 firmware (a14); the A166B port may retain the S26 product
+    # device (m3q). The A127 model and Exynos 850 checks below still identify the A12s.
     [ "$(getprop ro.product.device)" = "$2" ] || [ "$2" = a12s -a "$(getprop ro.product.device)" = a12sxxx ] ||
         [ "$2" = a12s -a "$(getprop ro.product.device)" = a14 ] ||
+        [ "$2" = a12s -a "$(getprop ro.product.device)" = m3q ] ||
         refuse "codename $(getprop ro.product.device), profile $M_PROFILE is $2"
     [ "$(getprop ro.soc.model)" = "$3" ] || [ "$2" = a12s -a "$(getprop ro.board.platform)" = s5e3830 ] ||
         [ "$2" = a12s -a "$(getprop ro.board.platform)" = exynos850 ] ||

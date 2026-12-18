@@ -23,7 +23,9 @@ data class ImageChoice(
  * builds matched model OR codename (the old TestedDevice), which would have
  * let an Exynos variant or a renamed model through. The A12s' ported One UI
  * reports `a14` (its firmware is an A14 port) and may leave `ro.soc.model`
- * empty; its profile accepts that codename too, but only under SM-A127*.
+ * empty; its profile accepts that codename too, but only under SM-A127*. The
+ * A166B port may retain `m3q` as `ro.product.device`; the A12s profile accepts
+ * that port alias only with the A12s model and Exynos 850.
  */
 data class PhoneProfile(
     /** Stable id: `ONEOS_PROFILE` in session.env, the stage marker, logs. */
@@ -50,7 +52,8 @@ data class PhoneProfile(
         val d = device.trim()
         return model.trim().uppercase(Locale.ROOT).startsWith(modelPrefix) &&
             (d.equals(codename, ignoreCase = true) ||
-                (codename == "a12s" && (d.startsWith("a12s", ignoreCase = true) || d.equals("a14", ignoreCase = true)))) &&
+                (codename == "a12s" && (d.startsWith("a12s", ignoreCase = true) ||
+                    d.equals("a14", ignoreCase = true) || d.equals("m3q", ignoreCase = true)))) &&
             (soc.trim().equals(socModel, ignoreCase = true) ||
                 (codename == "a12s" && soc.trim().let {
                     it.equals("exynos850", ignoreCase = true) || it.equals("Exynos 850", ignoreCase = true) ||
@@ -1494,8 +1497,9 @@ object Profiles {
      * Galaxy A12s, from 0.5.55: the M51 port's device table on Exynos 850 (SM-A127F, a12s,
      * s5e3830, Mali-G52, one panel, KernelSU/root). Its One UI 9 is a port, so a regional build
      * may report `a12sxxx` and leave `ro.soc.model` empty; [SocRules] derives s5e3830 from the
-     * board platform and [matches] accepts either codename spelling. The M51's full guest
-     * lineup, untested on this phone; the host checks in the session scripts are unchanged.
+     * board platform and [matches] accepts either codename spelling. The A166B port can report
+     * `m3q` as its product device; [matches] accepts it only with SM-A127* and Exynos 850. The
+     * M51's full guest lineup, untested on this phone; the host checks in the session scripts are unchanged.
      */
     val A12S = withPixelOs(PhoneProfile(
         id = ID_A12S,
