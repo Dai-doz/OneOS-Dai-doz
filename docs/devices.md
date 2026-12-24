@@ -137,6 +137,26 @@ SM-A066, MT6835
 | HyperOS | ✅ starts (1 report, OneOS 0.4.68); problems reported: Mobile data, Calls, SMS, Sound, Camera, Google, Heat |
 | OxygenOS 16 | 🔲 not tested yet |
 
+## Galaxy A22
+
+**SM-A225, 4G, Helio G80**
+
+| System | Status |
+|---|---|
+| ColorOS 17 | 🔲 not tested yet |
+| Infinity-X 4.1 | 🔲 not tested yet |
+| LineageOS 24 | 🔲 not tested yet |
+| HyperOS | 🔲 not tested yet |
+| HyperOS 4 Global | 🔲 not tested yet |
+| OxygenOS 16 | 🔲 not tested yet |
+| Nothing OS 5 (A series) | 🔲 not tested yet |
+| PixelOS 17, POCO F7 build | 🔲 not tested yet |
+| Evolution X 17 | 🔲 not tested yet |
+| Android 18 Developer Preview | 🔲 not tested yet |
+| OriginOS 7 | 🔲 not tested yet |
+| Pixel 18 | 🔲 not tested yet |
+| One UI 9.5 | 🔲 not tested yet |
+
 ## Galaxy A24
 
 SM-A245, Helio G99

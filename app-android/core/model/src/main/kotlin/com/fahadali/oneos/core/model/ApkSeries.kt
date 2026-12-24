@@ -71,6 +71,8 @@ enum class ApkSeries(val id: String, val label: String, val profileIds: List<Str
             Profiles.ID_TAB_S10_LITE, Profiles.ID_TAB_S10_LITE_5G,
             // 0.5.55: the Galaxy A12s (ported One UI 9), with the A-series phones.
             Profiles.ID_A12S,
+            // Galaxy A22 4G (ported One UI 9), with the A-series phones.
+            Profiles.ID_A22,
         ),
     ),
     ;

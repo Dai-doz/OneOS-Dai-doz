@@ -316,6 +316,7 @@ profile_info() {
         m47) echo "SM-M476 m47xq SM6475 bar" ;;
         a15-5g) echo "SM-A156 a15x MT6835 bar" ;;
         a12s) echo "SM-A127 a12s s5e3830 bar" ;;
+        a22) echo "SM-A225 a22 MT6769 bar" ;;
         *) return 1 ;;
     esac
 }
@@ -1027,6 +1028,20 @@ profile_set() {
         "a12s android18-gsi") echo android18 ;;
         "a12s pixel18-panther") echo pixel18 ;;
         "a12s oneui95-s948b") echo oneui95 ;;
+        # Galaxy A22 4G, same full guest lineup as A12s on MediaTek Helio G80 (ported One UI 9).
+        "a22 coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
+        "a22 infinityx41-findx9u") echo infinityx ;;
+        "a22 lineage24-infiniti") echo lineage ;;
+        "a22 hyperos-lhasa") echo hyper-f8u ;;
+        "a22 oxygenos16-cph2745") echo oxygen16 ;;
+        "a22 nothingos5-asteroids") echo nothing-a ;;
+        "a22 hyperos-hongkong") echo hyper-hk ;;
+        "a22 originos7-pd2609ma") echo originos ;;
+        "a22 pixelos17-onyx") echo pixelos ;;
+        "a22 evox17-garnet") echo evox ;;
+        "a22 android18-gsi") echo android18 ;;
+        "a22 pixel18-panther") echo pixel18 ;;
+        "a22 oneui95-s948b") echo oneui95 ;;
         *) a17_on_a16_set "$1" "$2" ;;
     esac
 }
@@ -1036,7 +1051,7 @@ profile_set() {
 # (oneui8test5: the A35 34c9856c on One UI 8 got the plain set; profile_set asks this list first), as
 # Profiles.withOneUi95OnA16 offers it. A list, not rows of the table, so the table stays exactly what a normal build's
 # app offers (StageAuditTest checks both).
-A17_ON_A16_PROFILES="gta9 gta9wifi a06 a07-5g a24 a25 a33 m33-5g a53 e55 s-fe-9925 s-fe-8450 s-plus-9925 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450 m55s s-9925 a16-mtk a15-5g flip8 a36 a27 s-8650 s-plus-8650 f7 s-ultra-8850 s-plus-8850 s-8850 s-8850-jp s-plus-9965 s-9965 s-ultra-8750 s-plus-8750 s-8750 s-8750-jp s-ultra-8650 s-8550 s-plus-8550 flip7 a56 a57 s-ultra-8550 flip6 s-9945 flip5 f6 f5 f4 a07 s-edge-8750 s-fe-9945 a26 a35 a54 a16-4g a16-s166 a17 a16 a17-5g m17-5g a34 a15 flip7-fe a55 a37 s25-fe s26-fe s-plus-9945 s-ultra-8550-jp s-8550-jp s-8550-dcm m35 m36 m47 s-plus-8450 tab-s9-fe tab-s9-fe-5g tab-s9 tab-s9-ultra tab-s9-fe-plus tab-s10-fe tab-s10-fe-wifi tab-s10-fe-plus-wifi tab-s11 tab-s11-ultra tab-s11-ultra-5g tab-s12-ultra s-8450-jp s-8450-dcm s-ultra-8450-dcm tab-s10-lite tab-s10-lite-5g gta11wifi a12s"
+A17_ON_A16_PROFILES="gta9 gta9wifi a06 a07-5g a24 a25 a33 m33-5g a53 e55 s-fe-9925 s-fe-8450 s-plus-9925 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450 m55s s-9925 a16-mtk a15-5g flip8 a36 a27 s-8650 s-plus-8650 f7 s-ultra-8850 s-plus-8850 s-8850 s-8850-jp s-plus-9965 s-9965 s-ultra-8750 s-plus-8750 s-8750 s-8750-jp s-ultra-8650 s-8550 s-plus-8550 flip7 a56 a57 s-ultra-8550 flip6 s-9945 flip5 f6 f5 f4 a07 s-edge-8750 s-fe-9945 a26 a35 a54 a16-4g a16-s166 a17 a16 a17-5g m17-5g a34 a15 flip7-fe a55 a37 s25-fe s26-fe s-plus-9945 s-ultra-8550-jp s-8550-jp s-8550-dcm m35 m36 m47 s-plus-8450 tab-s9-fe tab-s9-fe-5g tab-s9 tab-s9-ultra tab-s9-fe-plus tab-s10-fe tab-s10-fe-wifi tab-s10-fe-plus-wifi tab-s11 tab-s11-ultra tab-s11-ultra-5g tab-s12-ultra s-8450-jp s-8450-dcm s-ultra-8450-dcm tab-s10-lite tab-s10-lite-5g gta11wifi a12s a22"
 # The S22s held on One UI 8 and the A24: Nothing OS 5 and the Evolution X testing APK (Profiles.S22_A16_PROFILES).
 S22_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24"
 # ColorOS 17 (Find X9 Ultra IN) and Pixel 18 with their One UI 8 sets on the phones held on One UI 8.0/8.5 (0.5.51 the S22s,
@@ -1954,13 +1969,24 @@ do_launch() {
     form=$4
     model=$(getprop ro.product.model)
     case "$model" in "$1"*) ;; *) refuse "this phone ($model) is not a $1" ;; esac
-    # The One UI 9 port uses A14 firmware (a14); the A166B port may retain the S26 product
-    # device (m3q). The A127 model and Exynos 850 checks below still identify the A12s.
+    # The A12s One UI 9 port uses A14 firmware (a14); the A166B port may retain m3q.
+    # The A22 4G One UI 9 port (A34/S26 base) reports m3q (system/product a34x) and MT6769V/CT.
+    # The model and SoC checks below still identify the exact phone.
     [ "$(getprop ro.product.device)" = "$2" ] || [ "$2" = a12s -a "$(getprop ro.product.device)" = a12sxxx ] ||
         [ "$2" = a12s -a "$(getprop ro.product.device)" = a14 ] ||
         [ "$2" = a12s -a "$(getprop ro.product.device)" = m3q ] ||
+        [ "$2" = a22 -a "$(getprop ro.product.device)" = a22nsxx ] ||
+        [ "$2" = a22 -a "$(getprop ro.product.device)" = a34x ] ||
+        [ "$2" = a22 -a "$(getprop ro.product.device)" = m3q ] ||
         refuse "codename $(getprop ro.product.device), profile $M_PROFILE is $2"
-    [ "$(getprop ro.soc.model)" = "$3" ] || [ "$2" = a12s -a "$(getprop ro.board.platform)" = s5e3830 ] ||
+    a22_soc_ok=0
+    if [ "$2" = a22 ]; then
+        case "$(getprop ro.soc.model):$(getprop ro.board.platform):$(getprop ro.hardware)" in
+            MT6769*:*|mt6769*:*|MT6768*:*|mt6768:*|*:mt6768:*|*:MT6768:*|*:mt6769*:*|*:MT6769*:*|*:*:mt6769*|*:*:mt6768) a22_soc_ok=1 ;;
+        esac
+    fi
+    [ "$(getprop ro.soc.model)" = "$3" ] || [ "$a22_soc_ok" = 1 ] ||
+        [ "$2" = a12s -a "$(getprop ro.board.platform)" = s5e3830 ] ||
         [ "$2" = a12s -a "$(getprop ro.board.platform)" = exynos850 ] ||
         [ "$2" = a12s -a "$(getprop ro.board.platform)" = erd3830 ] ||
         [ "$2" = a12s -a "$(getprop ro.product.board)" = exynos3830 ] ||

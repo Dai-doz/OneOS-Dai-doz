@@ -1886,13 +1886,14 @@ ro.miui.backdrop_sampling_enabled=true"
             s5e9965) cpu="Exynos 2600" ;;
             s5e9955) cpu="Exynos 2500" ;;
             s5e3830|'Exynos 850'|erd3830|exynos3830) cpu="Exynos 850" ;;
+            MT6769*|mt6769*) cpu="MediaTek Helio G80" ;;
             *) cpu="" ;;
         esac
         # The Folds' overlay says "Qualcomm Snapdragon %s"; every other phone's
         # (0.4.35, guest_prepare.sh) only "%s", so the name is whole here.
         case "${ONEOS_PROFILE:-f8u}" in
             f8u|f8|f7|f6) ;;
-            *) case "$cpu" in ''|Exynos*) ;; *) cpu="Snapdragon $cpu" ;; esac ;;
+            *) case "$cpu" in ''|Exynos*|MediaTek*) ;; *) cpu="Snapdragon $cpu" ;; esac ;;
         esac
         # One "<diagonal>" per built-in panel, the largest first.
         sizes=$(awk '/DisplayDeviceInfo\{"Built-in Screen"/ {
@@ -2163,6 +2164,7 @@ ro.miui.backdrop_sampling_enabled=true"
             SM8450|SM8475|SM8550|SM8650|SM8750|SM8350|SM7475|SM7550|SM7635) ocpu="$soc" ;;
             sm8450|sm8475|sm8550|sm8650|sm8750|sm8350|sm7475|sm7550|sm7635) ocpu=$(printf '%s' "$soc" | tr 'a-z' 'A-Z') ;;
             s5e3830|'Exynos 850'|erd3830|exynos3830) ocpu=s5e3830 ;;
+            MT6769*|mt6769*) ocpu=MT6769 ;;
         esac
         if [ -n "$ocpu" ]; then
             key=ro.product.oplus.cpuinfo

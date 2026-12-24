@@ -97,6 +97,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450)
   - Galaxy S23 (docomo) (SC-51D, SM8550)
   - Galaxy A12s (SM-A127, s5e3830), not tested yet
+  - Galaxy A22 4G (SM-A225, MT6769), not tested yet
 
 ## Pixel 11 Fold, yogi build
 
@@ -237,6 +238,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
   - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
   - Galaxy A12s (SM-A127, s5e3830), not tested yet
+  - Galaxy A22 4G (SM-A225, MT6769), not tested yet
 
 ## HyperOS, Xiaomi 18 Fold build
 
@@ -299,6 +301,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S25 (au) (SCG31, SM8750), not tested yet
   - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
   - Galaxy A12s (SM-A127, s5e3830), not tested yet
+  - Galaxy A22 4G (SM-A225, MT6769), not tested yet
 
 ## HyperOS 4 Global
 
@@ -374,6 +377,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
   - Galaxy S23 (docomo) (SC-51D, SM8550)
   - Galaxy A12s (SM-A127, s5e3830), not tested yet
+  - Galaxy A22 4G (SM-A225, MT6769), not tested yet
 
 ## Nothing OS 5.0, Metroid build
 
@@ -450,6 +454,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 (docomo) (SC-51C, SM8450), not tested yet
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
   - Galaxy A12s (SM-A127, s5e3830), not tested yet
+  - Galaxy A22 4G (SM-A225, MT6769), not tested yet
 
 ## OxygenOS 16, OnePlus CPH2745 build
 
@@ -505,6 +510,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
   - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
   - Galaxy A12s (SM-A127, s5e3830), not tested yet
+  - Galaxy A22 4G (SM-A225, MT6769), not tested yet
 
 ## ColorOS 17, OnePlus Pad 4 build
 
@@ -565,6 +571,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S25 (au) (SCG31, SM8750), not tested yet
   - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
   - Galaxy A12s (SM-A127, s5e3830), not tested yet
+  - Galaxy A22 4G (SM-A225, MT6769), not tested yet
 
 ## LineageOS 24, OnePlus 15 build
 
@@ -650,6 +657,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
   - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
   - Galaxy A12s (SM-A127, s5e3830), not tested yet
+  - Galaxy A22 4G (SM-A225, MT6769), not tested yet
 
 ## One UI 9.5, Galaxy S26 Ultra build
 
@@ -755,6 +763,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450)
   - Galaxy S23 (docomo) (SC-51D, SM8550)
   - Galaxy A12s (SM-A127, s5e3830), not tested yet
+  - Galaxy A22 4G (SM-A225, MT6769), not tested yet
 
 ## PixelOS 17, POCO F7 build
 
@@ -831,6 +840,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
   - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
   - Galaxy A12s (SM-A127, s5e3830), not tested yet
+  - Galaxy A22 4G (SM-A225, MT6769), not tested yet
 
 ## Evolution X 17, Redmi Note 13 Pro build
 
@@ -916,6 +926,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
   - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
   - Galaxy A12s (SM-A127, s5e3830), not tested yet
+  - Galaxy A22 4G (SM-A225, MT6769), not tested yet
 
 ## Android 18 Developer Preview, Google GSI
 
@@ -927,6 +938,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A27 (SM-A276, SM6475), not tested yet
   - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy A12s (SM-A127, s5e3830), not tested yet
+  - Galaxy A22 4G (SM-A225, MT6769), not tested yet
 
 ## Pixel 18 (Android 18 Developer Preview, Pixel 7 build)
 
@@ -1004,3 +1016,4 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
   - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
   - Galaxy A12s (SM-A127, s5e3830), not tested yet
+  - Galaxy A22 4G (SM-A225, MT6769), not tested yet

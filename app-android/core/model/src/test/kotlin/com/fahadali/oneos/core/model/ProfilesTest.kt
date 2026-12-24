@@ -350,6 +350,7 @@ class ProfilesTest {
                 Profiles.ID_A36, // 0.5.77 (owner 12-14): testing on the A36
                 Profiles.ID_S_PLUS_9965, Profiles.ID_S_9965, // 0.5.63 (owner): the Exynos S26s, the Snapdragon S26s' list
                 Profiles.ID_A12S, // 0.5.55: the M51's full lineup on the A12s
+                Profiles.ID_A22, // Galaxy A22 4G: same full lineup as A12s
             ),
             offerOrigin.map { it.id }.toSet(),
         )
@@ -396,6 +397,8 @@ class ProfilesTest {
                 Profiles.S_8550_DCM,
                 // 0.5.55: the Galaxy A12s (ported One UI 9), the M51's guest lineup.
                 Profiles.A12S,
+                // Galaxy A22 4G (ported One UI 9 on MediaTek Helio G80 / MT6769V/CT).
+                Profiles.A22,
             ),
             Profiles.BUILT_IN,
         )
@@ -512,6 +515,13 @@ class ProfilesTest {
         assertEquals(Profiles.A12S, Profiles.resolve("SM-A127F", "a14", "Exynos 850").profile)
         assertNull(Profiles.resolve("SM-A145F", "a14", "Exynos 850").profile)
         assertEquals(Profiles.A12S, Profiles.resolve("SM-A127F", "a12s", "exynos850").profile)
+        // Galaxy A22 4G (SM-A225F, a22/a22nsxx/a34x/m3q, MT6769V/CT or mt6768).
+        assertEquals(Profiles.A22, Profiles.resolve("SM-A225F", "a22", "MT6769").profile)
+        assertEquals(Profiles.A22, Profiles.resolve("SM-A225F", "a22nsxx", "MT6769V/CT").profile)
+        assertEquals(Profiles.A22, Profiles.resolve("SM-A225F", "m3q", "MT6769V/CT").profile)
+        assertEquals(Profiles.A22, Profiles.resolve("SM-A225F", "a34x", "MT6769T").profile)
+        assertEquals(Profiles.A34, Profiles.resolve("SM-A346B", "a34x", "MT6877").profile)
+        assertNull(Profiles.resolve("SM-A226B", "a22x", "MT6833").profile)
         // The A16 4G (0.4.55): the A17's chip and image under its own model number and codename.
         assertEquals(Profiles.A16_4G, Profiles.resolve("SM-A165F", "a16", "MT6789").profile)
         assertEquals(listOf("a16-4g", "Galaxy A16 4G"), listOf(Profiles.A16_4G.id, Profiles.A16_4G.label))
@@ -867,6 +877,20 @@ class ProfilesTest {
         )
         assertEquals("s5e3830", vendor.soc.model)
         assertEquals(Profiles.A12S, Profiles.resolve(vendor).profile)
+        // Galaxy A22 4G (ProjectDozG A34/S26 One UI 9 port): ro.soc.model=MT6769V/CT, board platform mt6768,
+        // ro.product.device=m3q, ro.product.model=SM-A225F.
+        val a22 = Fixtures.facts(
+            model = "SM-A225F", device = "m3q",
+            soc = SocProps(model = "MT6769V/CT", platform = "mt6768", manufacturer = "Mediatek", hardware = "mt6769t", chipname = "MT6769T", egl = "meow"),
+        )
+        assertEquals("MT6769", a22.soc.model)
+        assertEquals(Profiles.A22, Profiles.resolve(a22).profile)
+        val a22EmptySoc = Fixtures.facts(
+            model = "SM-A225F", device = "m3q",
+            soc = SocProps(model = "", platform = "mt6768", manufacturer = "Mediatek", hardware = "mt6769t", chipname = "MT6769T", egl = "meow"),
+        )
+        assertEquals("MT6769", a22EmptySoc.soc.model)
+        assertEquals(Profiles.A22, Profiles.resolve(a22EmptySoc).profile)
     }
 
     /** 0.5.06: LineageOS 24 is offered on every phone that offers Infinity-X, right after it, untested; nowhere else. */
@@ -906,7 +930,7 @@ class ProfilesTest {
                 assertNull(p.id, p.choice(Images.ID_ONEUI95))
             }
         }
-        assertEquals(74, Profiles.BUILT_IN.count { it.choice(Images.ID_ONEUI95) != null }) // 0.5.77 upstream profiles + the A12s
+        assertEquals(75, Profiles.BUILT_IN.count { it.choice(Images.ID_ONEUI95) != null }) // 0.5.77 upstream profiles + the A12s + the A22 4G
         assertEquals(listOf(Images.ID_OXYGEN16), Profiles.A06.choices.map { it.imageId })
     }
 }

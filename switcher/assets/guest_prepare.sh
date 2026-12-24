@@ -390,6 +390,8 @@ if [ -L "$ROOTFS/system_ext" ] && [ "$(readlink "$ROOTFS/system_ext")" = /system
            [ -d "$ROOTFS/system_ext" ] && [ ! -L "$ROOTFS/system_ext" ] && [ -f "$ROOTFS/system/etc/classpaths/bootclasspath.pb" ]; then
             SEXT_MOUNT=1
             echo "/system_ext: the boot classpath has /system_ext jars and the image links /system_ext; root overlay made, the folder is bound at the end"
+        elif [ "${ONEOS_PROFILE:-}" = a22 ]; then
+            echo "/system_ext: root overlay not supported on A22 kernel; falling back to /system/system_ext"
         else
             echo "ERROR: could not give /system_ext its own mount (overlay on $ROOTFS); not starting the guest"
             exit 3
@@ -5445,6 +5447,7 @@ PANO
     <processor model_name="s5e9925" name_cn="三星 Exynos 2200 八核" name_en="Samsung Exynos 2200 Octa-core"/>
     <processor model_name="s5e3830" name_cn="三星 Exynos 850 八核" name_en="Samsung Exynos 850 Octa-core"/>
     <processor model_name="Exynos 850" name_cn="三星 Exynos 850 八核" name_en="Samsung Exynos 850 Octa-core"/>
+    <processor model_name="MT6769" name_cn="联发科 Helio G80 八核" name_en="MediaTek Helio G80 Octa-core"/>
 EXCPU
                 grep -q 'model_name="SM8450"' "$PCFG" || echo '    <processor model_name="SM8450" name_cn="骁龙 8 Gen 1 移动平台" name_en="Qualcomm Snapdragon 8 Gen 1"/>'
                 grep -q 'model_name="SM8475"' "$PCFG" || echo '    <processor model_name="SM8475" name_cn="骁龙 8+ Gen 1 移动平台" name_en="Qualcomm Snapdragon 8+ Gen 1"/>'

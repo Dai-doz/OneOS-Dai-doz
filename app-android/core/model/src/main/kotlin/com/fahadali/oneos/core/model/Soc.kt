@@ -67,10 +67,22 @@ object SocRules {
         // The A12s' port keeps Samsung's board and platform names (vendor build.prop).
         "erd3830" to "s5e3830",
         "exynos3830" to "s5e3830",
+        // Galaxy A22 4G (Helio G80) reports ro.board.platform=mt6768 and ro.hardware=mt6769t.
+        "mt6768" to "MT6769",
+        "mt6769" to "MT6769",
+        "mt6769t" to "MT6769",
+        "mt6769v" to "MT6769",
+        "mt6769v/ct" to "MT6769",
     )
 
-    /** Samsung writes the marketing name into ro.soc.model on Exynos 850 firmware. */
-    private val MODEL_ALIASES = mapOf("exynos 850" to "s5e3830")
+    /** Samsung writes the marketing name into ro.soc.model on Exynos 850 firmware; MediaTek adds suffixes on Helio G80. */
+    private val MODEL_ALIASES = mapOf(
+        "exynos 850" to "s5e3830",
+        "mt6769v/ct" to "MT6769",
+        "mt6769t" to "MT6769",
+        "mt6769v" to "MT6769",
+        "mt6768" to "MT6769",
+    )
 
     private val MARKETING = mapOf(
         "SM8450" to "Snapdragon 8 Gen 1",

@@ -25,7 +25,9 @@ data class ImageChoice(
  * reports `a14` (its firmware is an A14 port) and may leave `ro.soc.model`
  * empty; its profile accepts that codename too, but only under SM-A127*. The
  * A166B port may retain `m3q` as `ro.product.device`; the A12s profile accepts
- * that port alias only with the A12s model and Exynos 850.
+ * that port alias only with the A12s model and Exynos 850. The A22 4G's ported
+ * One UI (A34/S26 base) likewise reports `m3q` (or `a34x`) as its device and
+ * `MT6769V/CT` as its SoC; its profile accepts those only under SM-A225*.
  */
 data class PhoneProfile(
     /** Stable id: `ONEOS_PROFILE` in session.env, the stage marker, logs. */
@@ -50,14 +52,20 @@ data class PhoneProfile(
 ) {
     fun matches(model: String, device: String, soc: String): Boolean {
         val d = device.trim()
+        val s = soc.trim()
         return model.trim().uppercase(Locale.ROOT).startsWith(modelPrefix) &&
             (d.equals(codename, ignoreCase = true) ||
                 (codename == "a12s" && (d.startsWith("a12s", ignoreCase = true) ||
-                    d.equals("a14", ignoreCase = true) || d.equals("m3q", ignoreCase = true)))) &&
-            (soc.trim().equals(socModel, ignoreCase = true) ||
-                (codename == "a12s" && soc.trim().let {
+                    d.equals("a14", ignoreCase = true) || d.equals("m3q", ignoreCase = true))) ||
+                (codename == "a22" && (d.startsWith("a22", ignoreCase = true) ||
+                    d.equals("a34x", ignoreCase = true) || d.equals("m3q", ignoreCase = true)))) &&
+            (s.equals(socModel, ignoreCase = true) ||
+                (codename == "a12s" && s.let {
                     it.equals("exynos850", ignoreCase = true) || it.equals("Exynos 850", ignoreCase = true) ||
                         it.equals("erd3830", ignoreCase = true) || it.equals("exynos3830", ignoreCase = true)
+                }) ||
+                (codename == "a22" && s.let {
+                    it.startsWith("MT6769", ignoreCase = true) || it.equals("MT6768", ignoreCase = true)
                 }))
     }
 
@@ -189,6 +197,7 @@ object Profiles {
     const val ID_A15_5G = "a15-5g"
     const val ID_S26_FE = "s26-fe"
     const val ID_A12S = "a12s"
+    const val ID_A22 = "a22"
 
     /** The SM8750 and SM8650 phones' note ([PhoneProfile.notes]) and its [Finding.reason]. */
     const val ID_NOTE_OLDER_VENDOR = "profile-vendor-older"
@@ -1526,6 +1535,39 @@ object Profiles {
         notes = listOf(EXYNOS),
     ))
 
+    /**
+     * Galaxy A22 4G (SM-A225F, a22, MediaTek Helio G80 / MT6769V/CT, board platform mt6768,
+     * Android 12 vendor API 30 / SDK 31, kernel 4.14.364-firework, HIDL composer 2.1,
+     * 720x1600 panel at 300 dpi). Running a One UI 9.0 / Android 17 port (A34/S26 base)
+     * that reports `ro.product.device=m3q` (system/product `a34x`) while keeping
+     * `ro.product.model=SM-A225F`, `ro.product.vendor.model=SM-A225F`, and
+     * `ro.bootloader=A225FXXSBDYE1`. Same full guest lineup as [A12S], untested.
+     */
+    val A22 = withPixelOs(PhoneProfile(
+        id = ID_A22,
+        label = "Galaxy A22 4G",
+        modelPrefix = "SM-A225",
+        codename = "a22",
+        socModel = "MT6769",
+        form = FormFactor.BAR,
+        choices = listOf(
+            X9U_IN_1105_CHOICE,
+            INFINITYX_CHOICE,
+            LINEAGE_CHOICE,
+            HYPEROS_CHOICE,
+            HYPEROS_HK_CHOICE,
+            OXYGEN16_CHOICE,
+            NOTHING_A_CHOICE,
+            ImageChoice(Images.ID_PIXELOS_ONYX, PackageSets.ID_PIXELOS, tested = false),
+            ImageChoice(Images.ID_EVOX_GARNET, PackageSets.ID_EVOX, tested = false),
+            ImageChoice(Images.ID_ANDROID18_GSI, PackageSets.ID_ANDROID18, tested = false),
+            ORIGINOS_CHOICE,
+            ImageChoice(Images.ID_PIXEL18_PANTHER, PackageSets.ID_PIXEL18, tested = false),
+            ONEUI95_CHOICE,
+        ),
+        notes = listOf(MEDIATEK, olderVendor("30 (Android 12)", "4.14")),
+    ))
+
     /** The tablets' note (0.5.41): the first tablet sessions, on a tablet system. */
     const val ID_NOTE_TABLET = "profile-tablet"
     const val R_TABLET = "tablet"
@@ -1680,6 +1722,8 @@ object Profiles {
         S_8550_DCM,
         // 0.5.55: the Galaxy A12s (ported One UI 9), the M51's guest lineup.
         A12S,
+        // Galaxy A22 4G (ported One UI 9 on MediaTek Helio G80 / MT6769V/CT).
+        A22,
     )
 
     /**
