@@ -39,6 +39,9 @@ class PlainTest {
             ImageIdentifier.R_NOT_CHECKED, ImageIdentifier.R_DAMAGED, ImageIdentifier.R_NO_RAW, ImageIdentifier.R_RAW_NOT_OURS,
             ImageIdentifier.R_RAW_WRONG_PHONE, ImageIdentifier.R_RAW_DAMAGED, ImageIdentifier.R_RETIRED,
         )
+        // 12-20: a OneOS fix the start adds (WARN) or the files it puts back (BLOCK).
+        add(SwitchGates.ID_IMAGE, Level.WARN, SwitchGates.R_IMAGE_FIX_READY)
+        add(SwitchGates.ID_IMAGE, Level.BLOCK, SwitchGates.R_IMAGE_FIX_READY)
         add(SwitchGates.ID_INSTALLD, Level.BLOCK, SwitchGates.R_INSTALLD_DIFFERS)
         add(SwitchGates.ID_OLD_SWITCHER, Level.BLOCK, SwitchGates.R_OLD_SWITCHER_INSTALLED, SwitchGates.R_OLD_SWITCHER_UNKNOWN)
         add(
@@ -135,7 +138,7 @@ class PlainTest {
         // The phone list comes from the profiles: every name while they fit one line (0.4.28),
         // the families once they do not (0.4.29, with the A57 and Z Flip5).
         assertEquals(
-            "OneOS works on 70 Galaxy phones and tablets so far: Z Fold, S, Z Flip, A, F, M and Tab models; the README lists them.",
+            "OneOS works on 83 Galaxy phones and tablets so far: Z Fold, S, Z Flip, A, M, F and Tab models; the README lists them.",
             of(SwitchGates.ID_PROFILE, SwitchGates.R_PROFILE_NONE).line,
         )
         assertEquals("the Galaxy Z Fold (F8U), S26 Ultra and S25", Plain.phoneList(listOf(Profiles.F8U, Profiles.S_ULTRA_8850, Profiles.S_8750)))

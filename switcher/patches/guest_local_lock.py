@@ -591,7 +591,11 @@ def patch_lss(lines, rel, pkg_text):
     if not any(re.fullmatch(r"\.field (?:[a-z]+ )*mStrongAuth:" + re.escape(AUTH), l) for l in lines):
         raise Skip(f"{rel}: no field mStrongAuth")
 
-    s_i, s_end, s_locals = method(lines, "setLockCredentialInternal", f"({CRED}{CRED}IZ)Z", rel)
+    # The Android 18 preview adds (ZI) at the end: p0 .. p3, all the set hook uses, stay where they were.
+    try:
+        s_i, s_end, s_locals = method(lines, "setLockCredentialInternal", f"({CRED}{CRED}IZ)Z", rel)
+    except Skip:
+        s_i, s_end, s_locals = method(lines, "setLockCredentialInternal", f"({CRED}{CRED}IZZI)Z", rel)
     v_i, v_end, v_locals = method(lines, "doVerifyCredential", f"({CRED}I{CALLBACK}I){VCR}", rel)
     t_i, t_end, t_locals = method(lines, "getCredentialType", "(I)I", rel)
     g_i, _, g_locals = method(lines, "verifyGatekeeperPasswordHandle", f"(JJI){VCR}", rel)
@@ -752,8 +756,13 @@ def main(root, helper):
         new = {
             LSS_REL: patch_lss(text[LSS_REL].split("\n"), LSS_REL, pkg_text),
             TMS_REL: patch_tms(text[TMS_REL].split("\n"), TMS_REL),
-            PRE_REL: patch_pre(text[PRE_REL].split("\n"), PRE_REL),
         }
+        # ONEOS_GUEST_LOCK_PROMPT=1: change 6 left out, so an app's BiometricPrompt offers the guest lock (SystemUI's
+        # credential view gets its token from changes 2 and 7). Google Play services' pre-add-account check (12-20)
+        # asks for one on a secure device and cancels the sign-in on "no credential" (error 11): Hello UI 17 on the A36
+        # with a guest pattern; with no lock it went through.
+        if os.environ.get("ONEOS_GUEST_LOCK_PROMPT", "0") != "1":
+            new[PRE_REL] = patch_pre(text[PRE_REL].split("\n"), PRE_REL)
     except Skip as why:
         print(f"guest_local_lock: {why}; this framework gets no guest screen lock",
               file=sys.stderr)
@@ -766,7 +775,7 @@ def main(root, helper):
     print("guest_local_lock: LockSettingsService set, verify, credential type and FRP check; "
           "TrustManagerService keystore report; PreAuthInfo device credential; OneOSGuestLock",
           file=sys.stderr)
-    for d in sorted({dirs[LSS_REL], dirs[TMS_REL], dirs[PRE_REL]}):
+    for d in sorted({dirs[rel] for rel in new}):
         print(d)
 
 

@@ -25,7 +25,8 @@ object SessionPrefs {
 
     internal fun p(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    enum class Source { GZ, ON_PHONE }
+    /** DOWNLOAD (0.5.57): the .img.gz is downloaded in the app by setup's first step ([ImageFetcher]); then GZ. */
+    enum class Source { GZ, ON_PHONE, DOWNLOAD }
 
     data class PickedImage(
         val uri: Uri,
@@ -89,6 +90,16 @@ object SessionPrefs {
         val outcome: String? = null,
         /** Seconds into the session when it ended, when the logs say. */
         val afterSeconds: Int? = null,
+        /**
+         * The OneOS fix the stage held at the launch (HotfixStore.activeSerial; null: the built-in files). 12-20: the
+         * auto-revert blames this one, not whatever the last setup staged when the logs are finally read.
+         */
+        val hotfixSerial: Long? = null,
+        /**
+         * 12-20 (docs/guest-live-spec.md 3.5): OneOS fixes were on at the launch (not "built-in files only", keys in the
+         * app), so the guest's agent may have applied one while the session ran: its journal is read after the return.
+         */
+        val liveFixes: Boolean = false,
     ) {
         /** Wall clock minus uptime is the boot time; a boot after the launch means the phone restarted since. */
         fun rebootedSince(nowWall: Long = System.currentTimeMillis(), nowElapsed: Long = SystemClock.elapsedRealtime()): Boolean =
@@ -121,6 +132,8 @@ object SessionPrefs {
             logsCollected = s.getBoolean("launch_logs", false),
             outcome = s.getString("launch_outcome", null),
             afterSeconds = s.getInt("launch_after", -1).takeIf { it >= 0 },
+            hotfixSerial = if (s.contains("launch_hotfix")) s.getLong("launch_hotfix", 0L) else null,
+            liveFixes = s.getBoolean("launch_live", false),
         )
     }
 
@@ -137,6 +150,8 @@ object SessionPrefs {
             .putBoolean("launch_logs", false)
             .remove("launch_outcome")
             .remove("launch_after")
+            .also { e -> if (l.hotfixSerial != null) e.putLong("launch_hotfix", l.hotfixSerial) else e.remove("launch_hotfix") }
+            .putBoolean("launch_live", l.liveFixes)
             .commit()
     }
 
@@ -152,7 +167,8 @@ object SessionPrefs {
 
     fun forgetLaunch(ctx: Context) {
         p(ctx).edit().remove("launch_session").remove("launch_dry").remove("launch_profile").remove("launch_image")
-            .remove("launch_wall").remove("launch_elapsed").remove("launch_logs").remove("launch_outcome").remove("launch_after").apply()
+            .remove("launch_wall").remove("launch_elapsed").remove("launch_logs").remove("launch_outcome").remove("launch_after")
+            .remove("launch_hotfix").apply()
     }
 
     /**
@@ -235,6 +251,14 @@ object SessionPrefs {
     fun fullLogs(ctx: Context): Boolean = p(ctx).getBoolean("full_logs", false)
     fun setFullLogs(ctx: Context, enabled: Boolean) { p(ctx).edit().putBoolean("full_logs", enabled).apply() }
 
+    /**
+     * Save logs after each session (Settings / Advanced), on by default. Off (owner 12-16: "a permanent toggle where it
+     * skips logs": he waited ~30 s after every return to tap Skip saving logs) means Readiness does not start the
+     * collection by itself; Last session can still save that session's logs until the next switch, as after Skip.
+     */
+    fun autoLogs(ctx: Context): Boolean = p(ctx).getBoolean("auto_logs", true)
+    fun setAutoLogs(ctx: Context, enabled: Boolean) { p(ctx).edit().putBoolean("auto_logs", enabled).apply() }
+
     /** Anonymous usage count (Settings / Advanced): on by default; off never sends the daily check-in. Kept by [UsageCheckIn]. */
     fun usageCount(ctx: Context): Boolean = UsageCheckIn.enabled(ctx)
     fun setUsageCount(ctx: Context, enabled: Boolean) = UsageCheckIn.setEnabled(ctx, enabled)
@@ -242,6 +266,16 @@ object SessionPrefs {
     /** Share my files (Settings / Advanced), `ONEOS_SHARE_FILES` for every launch: off by default; on shows One UI's DCIM, Pictures, Download, Documents, Movies and Music in the other system. */
     fun shareFiles(ctx: Context): Boolean = p(ctx).getBoolean("share_files", false)
     fun setShareFiles(ctx: Context, enabled: Boolean) { p(ctx).edit().putBoolean("share_files", enabled).apply() }
+
+    /**
+     * Interface style (Settings): [UI_CLASSIC] (default) or [UI_NEW], the New look by wr3cckl3ss (the systems
+     * drum, the setup timeline, the system page grid and the restyled cards). Each screen reads it when it opens.
+     */
+    const val UI_CLASSIC = "classic"
+    const val UI_NEW = "new"
+    fun uiStyle(ctx: Context): String = p(ctx).getString("ui_style", UI_CLASSIC).takeIf { it == UI_NEW } ?: UI_CLASSIC
+    fun setUiStyle(ctx: Context, style: String) { p(ctx).edit().putString("ui_style", if (style == UI_NEW) UI_NEW else UI_CLASSIC).apply() }
+    fun newLook(ctx: Context): Boolean = uiStyle(ctx) == UI_NEW
 
     fun heatCap(ctx: Context): Boolean = p(ctx).getBoolean("heat_cap", true)
 

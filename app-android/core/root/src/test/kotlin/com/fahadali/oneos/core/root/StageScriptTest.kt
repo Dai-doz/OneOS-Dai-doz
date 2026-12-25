@@ -1752,6 +1752,56 @@ class StageScriptTest {
     }
 
     @Test
+    fun launchCscFeatureMaskIsZeroTo31() {
+        val base = listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0")
+        for (ok in listOf("0", "5", "31")) assertTrue(ok, RootScript.problems(RootScript.Verb.LAUNCH, base + ok).isEmpty())
+        for (bad in listOf("32", "-1", "07", "x", "")) assertTrue(bad, RootScript.problems(RootScript.Verb.LAUNCH, base + bad).isNotEmpty())
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, base + "31" + "0").isNotEmpty())
+    }
+
+    /** 12-20: launch's 14th argument, the fix state for the in-guest agent (guest_agent.sh); root checks the app's pattern. */
+    @Test
+    fun launchFixStateIsTheAppsPattern() {
+        val base = listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0", "31")
+        val longest = "1:s:100:9007199254740992:9007199254740992:" + List(64) { "9007199254740992" }.joinToString(",") + ":0"
+        for (ok in listOf("1:s:1:0:0:-:0", "1:t:100:12:11:3,5,9:1", longest)) {
+            assertTrue(ok.take(40), RootScript.problems(RootScript.Verb.LAUNCH, base + ok).isEmpty())
+        }
+        assertEquals(1131, longest.length)
+        val bad = listOf(
+            "", "0", "1:s:0:0:0:-:0", "1:s:101:0:0:-:0", "1:x:5:0:0:-:0", "1:s:5:01:0:-:0", "1:s:5:0:0::0", "1:s:5:0:0:-:2",
+            "2:s:5:0:0:-:0", "1:s:5:0:0:-:0:", "1:s:5:0:0:,:0", "1:s:5:0:0:1;id:0", "1:s:5:0:0:1 2:0", longest.replace(":0", ",1:0"),
+        )
+        for (b in bad) assertTrue(b.take(40), RootScript.problems(RootScript.Verb.LAUNCH, base + b).isNotEmpty())
+        // One pattern: the app's token (LiveGate, what LaunchJob passes), this check and root's is_fix_state.
+        assertEquals(com.fahadali.oneos.core.model.LiveGate.PATTERN, RootScript.HOTFIX_TOKEN.pattern)
+        val shPattern = RootScript.HOTFIX_TOKEN.pattern.removePrefix("^").removeSuffix("$")
+        assertTrue(Shipped.rootScript.readText().contains("grep -Eqx '$shPattern'"))
+        val rendered = com.fahadali.oneos.core.model.LiveGate(true, 57, 12, 11, (1L..70L).toSet(), false).render()
+        assertTrue(rendered, RootScript.problems(RootScript.Verb.LAUNCH, base + rendered).isEmpty())
+        // Only the 14th argument may have ':' and ','.
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, base.dropLast(1) + "1:s:1:0:0:-:0").isNotEmpty())
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, base + "1:s:1:0:0:-:0" + "0").isNotEmpty())
+    }
+
+    @Test
+    fun launchFixStateIsCheckedByRootToo() = eachShell { fr ->
+        val s = Stager(fr)
+        s.prepare()
+        val base = listOf("session", s.code, "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0", "31")
+        refused(fr.run(RootScript.Verb.LAUNCH, *(base + "1:t:57:12:11:3,5:0").toTypedArray()), "test root: every launch check passed")
+        val good = "1:s:5:0:0:-:0"
+        val text = RootScript.launcher(RootScript.Verb.LAUNCH, base + good, fr.scriptSha, fr.script.size.toLong(), fr.layout)
+        for (bad in listOf("1:s:0:0:0:-:0", "1:s:5:0:0:-:0:", "1:s:5:01:0:-:0", "1:x:5:0:0:-:0")) {
+            val r = fr.sh(text.replace(" $good\n", " $bad\n"))
+            assertEquals("$bad: $r", RootScript.EXIT_USAGE, r.exit)
+        }
+        // Nothing for the agent is written by a launch that stops at a check.
+        assertFalse(File(fr.stage, "session/hotfix.env").exists())
+        assertFalse(File(fr.stage, "session/host_apk").exists())
+    }
+
+    @Test
     fun mediaChipChoiceIsScopedToOneUi95() = eachShell { fr ->
         val s = Stager(fr)
         s.prepare()
@@ -1771,6 +1821,29 @@ class StageScriptTest {
         fr.writeProps()
         Stager(fr, Profiles.FOLD8, Images.ID_ONEUI95).prepare("aside")
         refused(fr.run(verb, *(launch + "0").toTypedArray()), "test root: every launch check passed")
+    }
+
+    @Test
+    fun nowPlayingChoiceIsScopedToPixel18() = eachShell { fr ->
+        val s = Stager(fr)
+        s.prepare()
+        val launch = listOf("session", s.code, "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1")
+        val verb = RootScript.Verb.LAUNCH
+        assertTrue(RootScript.problems(verb, launch + "2").isNotEmpty())
+        // 0.5.77: a 13th argument is the One UI 9.5 CSC feature mask (0..31); a 14th is refused.
+        assertTrue(RootScript.problems(verb, launch + "1" + "0").isEmpty())
+        assertTrue(RootScript.problems(verb, launch + "1" + "0" + "0").isNotEmpty())
+        assertTrue(RootScript.problems(verb, launch + "1").isEmpty())
+        refused(fr.run(verb, *(launch + "1").toTypedArray()), "the Now Playing option is unavailable")
+        refused(fr.run(verb, *(launch + "0").toTypedArray()), "test root: every launch check passed")
+        refused(fr.run(verb, *launch.toTypedArray()), "test root: every launch check passed")
+
+        fr.props["ro.product.model"] = "SM-A366B"
+        fr.props["ro.product.device"] = "a36xq"
+        fr.props["ro.soc.model"] = "SM6475"
+        fr.writeProps()
+        Stager(fr, Profiles.A36, Images.ID_PIXEL18_PANTHER).prepare("aside")
+        refused(fr.run(verb, *(launch + "1").toTypedArray()), "test root: every launch check passed")
     }
 
     @Test
@@ -2438,10 +2511,11 @@ class StageScriptTest {
             val s = Stager(fr, s22u, Images.ID_ONEUI95)
             for (r in stage(fr, s, installd)) s.ok(r)
             refused(s.launch(), "test root: every launch check passed")
-            // On a One UI 9 phone (SDK 37) its table is not One UI 8's: refused as in every build.
+            // On a One UI 9 phone (SDK 37) the One UI 8 set is not its file set (0.5.57: root routes oneui95-a16 to SDK 36
+            // phones only): refused before the installd check, as in every build.
             fr.props["ro.build.version.sdk"] = "37"
             fr.writeProps()
-            refused(s.launch(), "installd table differs")
+            refused(s.launch(), "not its file set")
         }
         // The Galaxy A56 on One UI 8.5 in the tester build: One UI 9.5 launches, its usual Android 17 system does not.
         eachShell(testerScript) { fr ->
@@ -2463,6 +2537,26 @@ class StageScriptTest {
         for (installd in listOf(a85, a80)) eachShell(testerScript) { fr ->
             phone(fr, "SM-S908B", "b0q", "SM8450")
             val s = Stager(fr, s22uColor, Images.ID_FIND_X9U_IN_1105)
+            for (r in stage(fr, s, installd)) s.ok(r)
+            refused(s.launch(), "test root: every launch check passed")
+        }
+        // 0.5.57's Evolution X testing APK (-Poneos.aospOnA16=true: ONEOS_AOSP_ON_A16=1 too): Evolution X with evox-a16 on
+        // the S22 Ultra held on One UI 8 prepares and launches with One UI 8.0's and 8.5's tables; the a17OnA16-only copy
+        // refuses it.
+        val aospScript = Shipped.rootScriptText.replace("\nONEOS_A17_ON_A16=0\n", "\nONEOS_A17_ON_A16=1\n")
+            .replace("\nONEOS_AOSP_ON_A16=0\n", "\nONEOS_AOSP_ON_A16=1\n").toByteArray()
+        val s22uEvox = Profiles.withAospOnA16(tester).first { it.id == Profiles.S_ULTRA_8450.id }
+        assertEquals(PackageSets.ID_EVOX_A16, s22uEvox.choice(Images.ID_EVOX_GARNET)?.packageSetId)
+        for (installd in listOf(a85, a80)) eachShell(aospScript) { fr ->
+            phone(fr, "SM-S908B", "b0q", "SM8450")
+            val s = Stager(fr, s22uEvox, Images.ID_EVOX_GARNET)
+            for (r in stage(fr, s, installd)) s.ok(r)
+            refused(s.launch(), "test root: every launch check passed")
+        }
+        // 0.5.69 (owner 12-11): every One UI 8 build (ONEOS_A17_ON_A16=1 alone) routes it too.
+        for (installd in listOf(a85, a80)) eachShell(testerScript) { fr ->
+            phone(fr, "SM-S908B", "b0q", "SM8450")
+            val s = Stager(fr, s22uEvox, Images.ID_EVOX_GARNET)
             for (r in stage(fr, s, installd)) s.ok(r)
             refused(s.launch(), "test root: every launch check passed")
         }

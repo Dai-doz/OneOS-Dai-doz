@@ -1,5 +1,7 @@
 package com.fahadali.oneos.session
 
+import com.fahadali.oneos.AppText
+import com.fahadali.oneos.R
 import android.content.Context
 import android.os.SystemClock
 import com.fahadali.oneos.BuildConfig
@@ -92,17 +94,23 @@ object StageCheck : BackgroundJob<StageCheck.State>(State(), "oneos-check") {
         if (state.busy || PrepareJob.state.busy || LaunchJob.state.busy || LogJob.state.busy) return
         val app = ctx.applicationContext
         val keep = state.result
-        update(State(Phase.RUNNING, step = "Checking root…", result = keep))
+        update(State(Phase.RUNNING, step = AppText.get(R.string.job_prepare_checking_root), result = keep))
         executor.execute {
             val r = runCatching { runBlocking(app, mode) { update(state.copy(step = it)) } }
             val now = SystemClock.elapsedRealtime()
             r.fold(
-                onSuccess = { update(State(Phase.DONE, result = it, endedAt = now)) },
+                onSuccess = {
+                    update(State(Phase.DONE, result = it, endedAt = now))
+                    // 12-21 (A36): the last session's fix record was read only by Readiness.tick, which runs while a
+                    // OneOS screen is shown; a check that ended after the user left waited for the next visit. Read it
+                    // now (once per session, a no-op when nothing is pending; Home redraws for a turned-off fix).
+                    HotfixNotice.checkPending(app) { state.result?.let(::publish) }
+                },
                 onFailure = { e ->
                     val failure = when (e) {
                         is RootRefused -> SwitchGates.rootFinding(e.su)
                         else -> Finding(
-                            SwitchGates.ID_STAGE, Level.BLOCK, "Stage not checked", e.message ?: e.javaClass.simpleName, SwitchGates.R_STAGE_NOT_READ,
+                            SwitchGates.ID_STAGE, Level.BLOCK, AppText.get(R.string.job_check_stage_not_checked), e.message ?: e.javaClass.simpleName, SwitchGates.R_STAGE_NOT_READ,
                         )
                     }
                     // A root that stopped answering makes the older result stale for Home: drop it then.
@@ -121,15 +129,15 @@ object StageCheck : BackgroundJob<StageCheck.State>(State(), "oneos-check") {
     fun runBlocking(app: Context, mode: Mode, progress: (String) -> Unit = {}): Result {
         val su = SuProbe.runId()
         if (su.state != SuState.GRANTED || su.uid != 0) throw RootRefused(su, ProbeSession.suText(app, su))
-        progress("Reading the stage folder…")
+        progress(AppText.get(R.string.job_check_reading_folder))
         val st = readStatus(app)
         val derivation = if (mode == Mode.FULL) {
-            progress("Reading One UI's installd interface…")
+            progress(AppText.get(R.string.job_check_reading_installd))
             readInstalld(app)
         } else {
             null
         }
-        progress("Reading this phone…")
+        progress(AppText.get(R.string.job_check_reading_phone))
         val facts = facts(app, su, st)
         return Result(facts, su, st, derivation, RootProbe(app).oldSwitcherInstalled(), SystemClock.elapsedRealtime())
     }
@@ -181,6 +189,37 @@ object StageCheck : BackgroundJob<StageCheck.State>(State(), "oneos-check") {
         CarrierProps.withCarrier(FactProbe(app).collect(RootProbe(app).signals(su)), st?.carrier)
 
     /**
+     * The stage differs from the effective lists only because the OneOS fix changed (12-20, docs/hotfix-spec.md): a
+     * newer fix arrived, one was turned off or reverted, or "built-in files only" was switched. Then Home offers the
+     * update as "A OneOS fix is ready" instead of "Prepared files changed". True when the stage is whole as root
+     * wrote it (marker, files.sha256 and the hashes now all agree), and every file that differs from [expected] is
+     * one the fix in use changes or one the last setup took from a fix.
+     */
+    private fun fixReady(app: Context, st: StageStatus, profile: com.fahadali.oneos.core.model.PhoneProfile?, expected: Map<String, String>): Boolean =
+        runCatching {
+            val p = profile ?: return@runCatching false
+            val (image, set) = st.staged(p) ?: return@runCatching false
+            if (st.verify(p, image, set).isNotEmpty()) return@runCatching false
+            val differs = expected.filter { (name, sha) -> st.hashes[name] != sha }.keys
+            if (differs.isEmpty()) return@runCatching false
+            val fixNames = AppAssets.hotfixChanges(app, set, HotfixStore.current(app, p.id)).keys + HotfixStore.activeNames(app)
+            fixNames.containsAll(differs)
+        }.getOrDefault(false)
+
+    /**
+     * With [fixReady]: the stage may still start (review 12-20; the fix-ready gate is then a WARN, Boot allowed). It
+     * holds the built-in files or a fix this phone still trusts, so only a newer fix arrived. Not when the staged fix
+     * was turned off here, withdrawn (the fix in use is a revert, or none), or "built-in files only" is on: then the
+     * update is what the user or the owner asked for, and the gate stays a block.
+     */
+    private fun fixOptional(app: Context, profile: com.fahadali.oneos.core.model.PhoneProfile?): Boolean = runCatching {
+        if (HotfixStore.isOptOut(app)) return@runCatching false
+        val staged = HotfixStore.activeSerial(app) ?: return@runCatching true
+        val now = HotfixStore.current(app, profile?.id)
+        !HotfixStore.isBad(app, staged) && now != null && !now.empty
+    }.getOrDefault(false)
+
+    /**
      * The gates for [phase] from [r], with a fresh screen-lock read and the
      * app's own files. PREPARE is for the picked .gz or, [onPhone], the stage's
      * system.raw (root hashes it in Prepare, keep-raw, and moves it to the attic
@@ -205,13 +244,15 @@ object StageCheck : BackgroundJob<StageCheck.State>(State(), "oneos-check") {
             st.staged(profile)?.second?.let { AppAssets.expectedStageHashes(app, it, profile!!.id) }.orEmpty()
         }
         val expected = expectedResult.getOrDefault(emptyMap())
+        val stage = st.stageState(profile, expected)
+        val hotfixReady = stage?.filesVerified == false && expectedResult.isSuccess && fixReady(app, st, profile, expected)
         val input = GateInput(
             facts = facts,
             screenLockSet = screenLock,
             allowScreenLock = SessionPrefs.allowScreenLock(app),
             oldSwitcherInstalled = r.oldSwitcher,
             installd = r.installd,
-            stage = st.stageState(profile, expected),
+            stage = stage,
             imageFile = imageFile.takeIf { !onPhone },
             onPhone = if (onPhone) st.stagedRaw else null,
             expectedInstalld = runCatching { AppAssets.hostInstalldTxt(app) }.getOrNull(),
@@ -221,6 +262,8 @@ object StageCheck : BackgroundJob<StageCheck.State>(State(), "oneos-check") {
             uncollectedLogs = launch != null && !launch.logsCollected && launch.endedSince(),
             zygiskNextVersionCode = st.props["zygisksu.versionCode"]?.trim()?.toIntOrNull(),
             series = ApkSeries.byId(BuildConfig.SERIES),
+            hotfixReady = hotfixReady,
+            hotfixOptional = hotfixReady && fixOptional(app, profile),
         )
         val report = SwitchGates.evaluate(phase, input)
         // Only a contributor channel's snapshot can stop being valid (another app version); Stable keeps the old check.
@@ -228,7 +271,7 @@ object StageCheck : BackgroundJob<StageCheck.State>(State(), "oneos-check") {
             st.staged(profile)?.second?.let { !PatchChannels.selected(app, profile!!.id, it.imageId).stable }
         }.getOrNull() == true
         return if (phase == GatePhase.SWITCH && expectedResult.isFailure && onChannel) report.copy(gates = report.gates +
-            com.fahadali.oneos.core.model.Gate(Finding("patch-channel", Level.BLOCK, "Patch channel needs checking",
-                "Open this system’s patch channel and check for updates, or select Stable."))) else report
+            com.fahadali.oneos.core.model.Gate(Finding("patch-channel", Level.BLOCK, AppText.get(R.string.job_check_patch_title),
+                AppText.get(R.string.job_check_patch_detail)))) else report
     }
 }

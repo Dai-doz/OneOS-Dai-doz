@@ -194,8 +194,8 @@ object Plain {
             }
             SwitchGates.ID_STAGE -> when (r) {
                 SwitchGates.R_STAGE_UNFINISHED -> m(
-                    "One UI's settings need restoring",
-                    "Your last session ended with a force restart. This puts One UI's settings back.",
+                    "Put One UI's settings back first",
+                    "The phone restarted during your last session. Continue puts One UI's settings back, then carries on.",
                     FixAction.RESTORE,
                 )
                 SwitchGates.R_STAGE_NOT_READ -> m("Couldn't check your phone", "Root didn't answer. Try again in a moment.", FixAction.TRY_AGAIN)
@@ -355,6 +355,13 @@ object Plain {
             )
             // 0.4.38: mostly a newer OneOS build with new files for this system (testers tapped "Repair" for an update).
             SwitchGates.R_IMAGE_FILES_CHANGED -> m("Update $sys", "OneOS has newer files for it. No download, about 2 minutes. Your apps and data stay.", FixAction.REPAIR)
+            // 12-20: a signed OneOS fix arrived without an app update (or one was turned off): only its files change,
+            // and the start adds them (HotfixStart). REPAIR stays the action for a page that still offers the update.
+            SwitchGates.R_IMAGE_FIX_READY -> if (f.level == Level.BLOCK) {
+                m("The OneOS fix changed", "The files that worked before are put back when you start $sys, about 2 minutes. Your apps and data stay.", FixAction.REPAIR)
+            } else {
+                m("A OneOS fix is ready", "It's added when you start $sys, about 2 minutes. Your apps and data stay.", FixAction.REPAIR)
+            }
             else -> null
         }
     }
@@ -387,7 +394,7 @@ object Plain {
         FixAction.SEND_PHONE_DETAILS -> "Send phone details"
         FixAction.CHOOSE_SYSTEM -> "Choose a system"
         FixAction.OPEN_OLD_SWITCHER_INFO -> "Open app info"
-        FixAction.RESTORE -> "Restore now"
+        FixAction.RESTORE -> "Continue"
         FixAction.DOWNLOAD_AGAIN -> "Download again"
         FixAction.CHOOSE_FILE -> "Choose another file"
         FixAction.SET_UP_AGAIN -> "Set up again"

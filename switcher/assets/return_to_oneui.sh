@@ -122,6 +122,18 @@ fi
 # Hold the panel awake before its framework is removed, not only once Gate A
 # begins. Otherwise autosuspend can blank the retained frame during teardown.
 echo oneos_return > /sys/power/wake_lock 2>/dev/null
+# HyperOS's whole-screen Privacy Display writes Samsung's screen_mode
+# (patches/hyperos_privacy_panel.py). One UI's SurfaceFlinger writes it only on
+# a change of its own state, so the guest's value would stay on One UI: One UI's
+# own value from the switch (oneos_switch.sh, $S/screen_mode.host), else off.
+if [ -w /sys/class/lcd/panel/screen_mode ]; then
+    PD_HOST=$(head -c 16 "$S/screen_mode.host" 2>/dev/null | tr -dc '0-9 ')
+    case "$PD_HOST" in [01]\ [0-9]) ;; *) PD_HOST="0 0" ;; esac
+    if [ "$(cat /sys/class/lcd/panel/screen_mode 2>/dev/null)" != "$PD_HOST" ]; then
+        echo "$PD_HOST" > /sys/class/lcd/panel/screen_mode 2>/dev/null &&
+            echo "Privacy display: screen_mode back to One UI's \"$PD_HOST\""
+    fi
+fi
 if [ -f "$S/boot_status.sh" ]; then
     . "$S/boot_status.sh"
     oneos_boot_begin return
@@ -168,6 +180,17 @@ for p in $(pidof surfaceflinger 2>/dev/null) $(pidof system_server 2>/dev/null);
     if [ -n "$GNS" ] && [ "$(readlink "/proc/$p/ns/mnt" 2>/dev/null)" = "$GNS" ]; then gp=$p; break; fi
     if [ -n "$GRD" ] && [ "$(stat -L -c %d "/proc/$p/root/" 2>/dev/null)" = "$GRD" ]; then gp=$p; break; fi
 done
+# 0.5.59 (owner: if the screen timed out, the OneOS return screen stayed hidden until One UI was unlocked): a
+# screen that is off when the return starts is woken through the guest while its framework still runs, so the
+# return splash shows from here on (the wakelock above keeps it on through the teardown).
+if [ -n "$gp" ] && [ -n "$BB" ]; then
+    lit=0
+    for b in /sys/class/backlight/*/brightness; do v=$(cat "$b" 2>/dev/null); case "$v" in ''|0|*[!0-9]*) ;; *) lit=1 ;; esac; done
+    if [ $lit = 0 ]; then
+        timeout 5 "$BB" nsenter -t "$gp" -m /system/bin/sh /data/oneos_genv.sh /system/bin/input keyevent 224 >/dev/null 2>&1
+        echo "Return: the screen was off; woken through the guest for the return splash"
+    fi
+fi
 if [ -n "$BB" ] && [ -n "$gp" ] && [ ! -L "$DR" ] && rm -rf "$DR" 2>/dev/null && mkdir -p "$DR" 2>/dev/null; then
     gd() { timeout 8 "$BB" nsenter -t "$gp" -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys "$@" 2>&1; }
     gd bluetooth_manager | "$BB" awk 'length($0) >= 60 && $0 ~ /^[A-Za-z0-9+\/=]+$/ { n++; next } { print } END { if (n) print "(" n " base64 lines left out)" }' > "$DR/bluetooth_manager.txt" 2>&1 &
@@ -197,18 +220,27 @@ if [ -n "$BB" ] && [ -n "$gp" ] && [ ! -L "$DR" ] && rm -rf "$DR" 2>/dev/null &&
     p6=$!
     gd sensorservice | "$BB" grep -i -A 12 'hinge' > "$DR/sensor_hinge.txt" 2>&1 &
     p7=$!
+    # Screen timeout (0.5.57, A26 Nothing OS/LineageOS: the picker could lower it once, then not change it; two
+    # reports had nothing after the taps): the settings history's screen_off_timeout writes (value, package,
+    # time) and the power service's timeout state. Only those lines: the full settings dump holds personal values.
+    { gd settings | "$BB" grep -iE 'screen_off_timeout|adaptive_sleep'
+      echo "== power"
+      gd power | "$BB" grep -E 'mScreenOffTimeoutSetting|MaximumScreenOffTimeout|mAttentive|mSleepTimeout|Screen off timeout|mUserActivityTimeoutOverride|mIsSettingEnabled|mMaxExtensionMillis|BatterySaverEnabled|Battery Saver is currently'
+    } > "$DR/screen_timeout.txt" 2>&1 &
+    p8=$!
     for t in /sys/class/sec/tsp*; do
         [ -r "$t/get_lp_dump" ] || continue
         echo "== $t (support_feature $(cat "$t/support_feature" 2>/dev/null))"
         timeout 3 cat "$t/get_lp_dump" 2>&1
     done > "$DR/tsp_lp_dump.txt" 2>&1
     { for k in bluetooth.sco.managed_by_audio persist.bluetooth.a2dp_offload.disabled ro.bluetooth.a2dp_offload.supported \
+               persist.bluetooth.a2dp_offload.cap persist.bluetooth.samsung.a2dp_offload.cap \
                persist.bluetooth.leaudio_offload.disabled ro.bluetooth.leaudio_offload.supported; do
           echo "$k=$(getprop "$k")"
       done
       echo "audio HAL pid: $(timeout 3 dumpsys --pid android.hardware.audio.core.IModule/default 2>/dev/null | head -n 1)"
     } > "$DR/bt_props.txt" 2>&1
-    wait $p1 $p2 $p3 $p4 $p5 $p6 $p7 2>/dev/null
+    wait $p1 $p2 $p3 $p4 $p5 $p6 $p7 $p8 2>/dev/null
     echo "$(date +%T) Guest Bluetooth, audio and location at the return (pid $gp's namespace): $(ls "$DR" 2>/dev/null | tr '\n' ' ')in $DR"
 else
     why="no guest surfaceflinger or system_server"
@@ -311,10 +343,16 @@ if [ -f $S/heat_cap.active ]; then
     # last vote kept the phone at 2.2 of 3.5 GHz after the return until power
     # saving went on and off (0.4.34 report bdbb0509).
     CFL=/sys/devices/system/cpu/cpufreq_limit/cpufreq_max_limit
+    OVER=/sys/devices/system/cpu/cpufreq_limit/over_limit
     if [ -f $S/cpufreq_max_limit.released ] && [ -w $CFL ]; then
         echo -1 > $CFL 2>/dev/null
         hc=" cpufreq_max_limit=$(cat $CFL 2>/dev/null) (One UI's was $(cat $S/cpufreq_max_limit.released))"
         rm -f $S/cpufreq_max_limit.released
+    fi
+    if { [ -f "$S/hyper_reset" ] || [ -n "$hc" ]; } && [ -w "$OVER" ] && [ "$(cat "$OVER" 2>/dev/null)" != -1 ]; then
+        ov=$(cat "$OVER" 2>/dev/null)
+        echo -1 > "$OVER" 2>/dev/null
+        hc="$hc over_limit=${ov}->$(cat "$OVER" 2>/dev/null)"
     fi
     for p in /sys/devices/system/cpu/cpufreq/policy*; do
         hw=$(cat "$p/cpuinfo_max_freq" 2>/dev/null)
@@ -324,6 +362,48 @@ if [ -f $S/heat_cap.active ]; then
     done
     rm -f $S/heat_cap.active
     echo "Heat cap: stopped, CPU policies at full clock:$hc"
+fi
+if [ -f "$S/policy0_scaling_min_freq.before" ] && [ ! -L "$S/policy0_scaling_min_freq.before" ]; then
+    p0_min_orig=$(cat "$S/policy0_scaling_min_freq.before" 2>/dev/null)
+    case "$p0_min_orig" in
+        ''|*[!0-9]*) ;;
+        *)
+            if [ -w /sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq ]; then
+                echo "$p0_min_orig" > /sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq 2>/dev/null &&
+                    echo "Heat cap: restored policy0 scaling_min_freq=$p0_min_orig"
+            fi
+            ;;
+    esac
+    rm -f "$S/policy0_scaling_min_freq.before"
+fi
+if [ -f $S/charge_bridge.active ]; then
+    pkill -9 -f oneos_heat_cap 2>/dev/null
+    [ -w /sys/class/power_supply/battery/lcd ] && echo 1 > /sys/class/power_supply/battery/lcd 2>/dev/null
+    [ -w /sys/class/power_supply/battery/siop_level ] && echo 100 > /sys/class/power_supply/battery/siop_level 2>/dev/null
+    rm -f $S/charge_bridge.active
+    echo "Charging bridge: restored battery lcd=1 siop_level=100"
+fi
+if [ -f $S/exynos_perf.before ]; then
+    if [ -n "$(cat $S/exynos_perf.boot 2>/dev/null)" ] &&
+        [ "$(cat $S/exynos_perf.boot 2>/dev/null)" = "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)" ]; then
+        ep_restored=""
+        TAB=$(printf '\t')
+        "$BB" awk '{a[NR]=$0} END {for (i=NR; i>=1; i--) print a[i]}' $S/exynos_perf.before > $S/exynos_perf.rev 2>/dev/null || cp -f $S/exynos_perf.before $S/exynos_perf.rev
+        while IFS="$TAB" read -r ep_f ep_v; do
+            [ -n "$ep_f" ] && [ -n "$ep_v" ] && [ -w "$ep_f" ] || continue
+            if echo "$ep_v" > "$ep_f" 2>/dev/null; then
+                case "$ep_f" in
+                    */reset) ep_restored="$ep_restored reset=$ep_v" ;;
+                    *) ep_restored="$ep_restored ${ep_f##*/}=$(cat "$ep_f" 2>/dev/null | head -n 1 | sed 's/[[:space:]]*$//')" ;;
+                esac
+            fi
+        done < $S/exynos_perf.rev
+        rm -f $S/exynos_perf.rev
+        echo "Exynos perf: restored:$ep_restored"
+    else
+        echo "Exynos perf: skipped restore (stale boot_id)"
+    fi
+    rm -f $S/exynos_perf.before $S/exynos_perf.boot $S/qti_gpu_floor
 fi
 
 # Every process still in the container's mount namespace (recorded by
@@ -459,6 +539,66 @@ if [ -n "$BT_FRAG" ]; then
     fi
 fi
 
+pkill -9 -f "OneOSUrccBridge" 2>/dev/null || true
+rm -f $S/guest_boot_done
+URCC_FRAG=$(cat $S/urcc_bridge_vintf 2>/dev/null)
+if [ -n "$URCC_FRAG" ]; then
+    n=0
+    while [ $n -lt 5 ] && awk -v m="$URCC_FRAG" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null; do
+        if [ -n "$BB" ]; then in_init_ns "$BB" umount -l "$URCC_FRAG" 2>/dev/null; else in_init_ns umount -D -l "$URCC_FRAG" 2>/dev/null; fi
+        n=$((n + 1))
+    done
+    in_init_ns touch /apex/apex-info-list.xml
+    if awk -v m="$URCC_FRAG" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null; then
+        echo "!!! URCC bridge: $URCC_FRAG still bound; rebooting"
+        ONEOS_RETURN_MODE=reboot
+    else
+        rm -f $S/urcc_bridge_vintf $S/oneos_urcc_vintf.xml
+        echo "URCC bridge: stopped, $URCC_FRAG is the vendor's again"
+    fi
+fi
+
+# One path a line: Exynos's primary GSI config, or (0.5.79) Qualcomm's primary module configs.
+EX_A2DP_LEFT=""
+for EX_A2DP_XML in $(cat $S/exynos_a2dp_sw_xml 2>/dev/null); do
+    n=0
+    while [ $n -lt 5 ] && awk -v m="$EX_A2DP_XML" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null; do
+        if [ -n "$BB" ]; then in_init_ns "$BB" umount -l "$EX_A2DP_XML" 2>/dev/null; else in_init_ns umount -D -l "$EX_A2DP_XML" 2>/dev/null; fi
+        n=$((n + 1))
+    done
+    if awk -v m="$EX_A2DP_XML" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null; then
+        echo "!!! Audio policy (A2DP-free copy): $EX_A2DP_XML still bound; rebooting"
+        ONEOS_RETURN_MODE=reboot
+        EX_A2DP_LEFT=1
+    else
+        echo "Audio policy (A2DP-free copy): $EX_A2DP_XML is the vendor's again"
+    fi
+done
+[ -n "$EX_A2DP_LEFT" ] || rm -f $S/exynos_a2dp_sw_xml $S/oneos_primary_a2dp_sw.xml $S/oneos_primary_a2dp_sw_*.xml
+
+# 0.5.62: the guest's SoundBoosterPlus on a Qualcomm Galaxy (oneos_switch.sh: the effect configuration bound and
+# liboneos_sbaidl.so overlaid into /vendor/lib64/soundfx), taken away before One UI's audio HAL restarts below.
+# One UI never asks for it, so one left behind costs nothing: no reboot for it.
+QSB_M=$(cat $S/qti_sb_mounts 2>/dev/null)
+if [ -n "$QSB_M" ]; then
+    qsb_left=""
+    for m in $QSB_M; do
+        n=0
+        while [ $n -lt 5 ] && awk -v m="$m" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null; do
+            if [ -n "$BB" ]; then in_init_ns "$BB" umount -l "$m" 2>/dev/null; else in_init_ns umount -D -l "$m" 2>/dev/null; fi
+            n=$((n + 1))
+        done
+        awk -v m="$m" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null && qsb_left="$qsb_left $m"
+    done
+    if [ -z "$qsb_left" ]; then
+        rm -rf /dev/oneos_sbfx
+        rm -f $S/qti_sb_mounts $S/qti_sb_effects.xml
+        echo "Audio effects (Qualcomm): the vendor's effect configuration and soundfx are its own again"
+    else
+        echo "!!! Audio effects (Qualcomm): still mounted:$qsb_left (One UI does not use it)"
+    fi
+fi
+
 # Put the host's own /data trees back FIRST: guest_prepare.sh bridges the
 # staged app trees (installd/artd write there), and nothing may start One UI
 # on top of the guest's copies.
@@ -581,9 +721,14 @@ for c in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/bus
 done
 n=0
 while [ $n -lt 10 ] && grep -q " $STAGE_ROOT/" /proc/mounts; do
-    awk -v r="$STAGE_ROOT" 'index($2, r "/") == 1 {print $2}' /proc/mounts | sort -r | while read -r m; do
-        umnt -l "$m" || true
-    done
+    if [ $n -lt 2 ] && [ -n "$BB" ] && echo / | "$BB" xargs -n 1 true 2>/dev/null; then
+        # Batches of 64 on the first two passes (much faster than one process per mount); the later passes go one by one.
+        awk -v r="$STAGE_ROOT" 'index($2, r "/") == 1 {print $2}' /proc/mounts | sort -r | "$BB" xargs -n 64 "$BB" umount -l 2>/dev/null || true
+    else
+        awk -v r="$STAGE_ROOT" 'index($2, r "/") == 1 {print $2}' /proc/mounts | sort -r | while read -r m; do
+            umnt -l "$m" || true
+        done
+    fi
     n=$((n + 1))
 done
 echo "Mounts left under $STAGE_ROOT: $(grep -c " $STAGE_ROOT/" /proc/mounts)"
@@ -762,6 +907,17 @@ done
 # Inbound SMS (0.4.61): the session NOPs Samsung rild's queue branch and
 # bind-mounts the vendor library. Remove it before the stage-mount check below,
 # which would otherwise see /local/tmp/oneos/ in field 4 and reboot.
+# 0.5.79 test 11: the patched libnetd_updatable.so guest_prepare.sh bound over One UI's tethering module for its netd
+# (kernel 5.10 to 5.14); only paths under /apex/com.android.tethering, before the stage-mount check below.
+if [ -f "$S/netd_k510_host.binds" ]; then
+    while IFS= read -r HL; do
+        case "$HL" in
+            /apex/com.android.tethering/lib64/libnetd_updatable.so|/apex/com.android.tethering@*/lib64/libnetd_updatable.so)
+                in_init_ns "$BB" umount -l "$HL" >>"$IPLOG" 2>&1 || true ;;
+        esac
+    done < "$S/netd_k510_host.binds"
+    rm -f "$S/netd_k510_host.binds"
+fi
 # One UI 9.5 on One UI 8: the ring buffers guest_prepare.sh pinned (one per line; only these paths).
 if [ -f "$S/bpf_ringbuf.created" ]; then
     while IFS= read -r RB; do
@@ -811,6 +967,8 @@ restore_hover_prox_patch() {
     # The touch panel's ear detection only if this session's proximity patch was in place (it turns it on).
     if [ -f "$S/session/prox_patch.active" ]; then
         [ -w /sys/class/sec/tsp/cmd ] && echo "ear_detect_enable,0" > /sys/class/sec/tsp/cmd 2>/dev/null || true
+        [ -w /sys/class/sec/tsp1/cmd ] && echo "ear_detect_enable,0" > /sys/class/sec/tsp1/cmd 2>/dev/null || true
+        [ -w /sys/class/sec/tsp/ear_detect_enable ] && echo "0" > /sys/class/sec/tsp/ear_detect_enable 2>/dev/null || true
     fi
     rm -f "$S/session/sensors.inputvirtual.session.so" "$S/session/prox_patch.active"
 }
@@ -856,8 +1014,18 @@ restore_cam_sensors_patch() {
 restore_hover_prox_patch >>"$IPLOG" 2>&1 || true
 restore_cam_sensors_patch >>"$IPLOG" 2>&1 || true
 if [ "$SENSORS_HAL_RESTORED" = 1 ]; then
-    /system/bin/setprop ctl.restart vendor.sensors-hal-multihal 2>/dev/null || true
-    say "Sensors HAL: vendor.sensors-hal-multihal restarted after removing session sensor patches" >>"$IPLOG" 2>&1
+    SENSORS_SVC=""
+    for _ss in vendor.sensors-hal-multihal vendor.sensors-hal-2-1-multihal vendor.sensors-hal-2-0-multihal vendor.sensors-multihal android.hardware.sensors-service.samsung-multihal android.hardware.sensors-service.multihal; do
+        [ -n "$(getprop "init.svc.$_ss")" ] && { SENSORS_SVC=$_ss; break; }
+    done
+    [ -n "$SENSORS_SVC" ] || SENSORS_SVC=$(getprop | "$BB" sed -n 's/^\[init\.svc\.\([^]]*\)\]: \[running\]$/\1/p' | "$BB" grep -m1 -E 'sensors.*multihal')
+    [ -n "$SENSORS_SVC" ] || SENSORS_SVC=$(getprop | "$BB" sed -n 's/^\[init\.svc\.\([^]]*\)\]: \[running\]$/\1/p' | "$BB" grep -m1 -E 'sensors-hal|hardware\.sensors')
+    if [ -n "$SENSORS_SVC" ]; then
+        /system/bin/setprop ctl.restart "$SENSORS_SVC" 2>/dev/null || true
+        say "Sensors HAL: $SENSORS_SVC restarted after removing session sensor patches" >>"$IPLOG" 2>&1
+    else
+        say "!!! Sensors HAL: no running sensors HAL init service found after removing session sensor patches" >>"$IPLOG" 2>&1
+    fi
 fi
 sleep 0.5
 # Stage mounts another mount namespace still holds (run 45): Android's bootstrap
@@ -884,9 +1052,16 @@ SELF_NS=$(readlink /proc/$$/ns/mnt 2>/dev/null)
 # and the bootstrap one that holds the stage was made in the session: its processes are killed (thawed
 # first: a frozen cgroup holds back the kill) and its stage mounts tried again. The alternative is the
 # failsafe reboot.
+# 0.5.79 test 15: the pids in a mount namespace from one busybox ls, not a readlink per process: on a busy phone that
+# loop took a minute and more per pass (S22 Ultra One UI 9.5, Amir R3879: seven app namespaces, each killed and waited
+# for that way, the return hung 6+ minutes until he rebooted; the A36 idle: over 200 s for one pass).
+ns_pids() { # <mnt ns>
+    "$BB" ls -l /proc/[0-9]*/ns/mnt 2>/dev/null | "$BB" awk -v n="$1" '$NF == n { split($(NF - 2), a, "/"); print a[3] }'
+}
 kill_ns() { # <mnt ns>: kills every process in it, waits up to 3 s; prints what it killed
     kl=""
-    for q in /proc/[0-9]*; do
+    for q in $(ns_pids "$1"); do
+        q=/proc/$q
         [ "$(readlink "$q/ns/mnt" 2>/dev/null)" = "$1" ] || continue
         cg=$("$BB" awk -F: '$1 == "0" { print $3; exit }' "$q/cgroup" 2>/dev/null)
         case "$cg" in /*) [ -f "/sys/fs/cgroup$cg/cgroup.freeze" ] && echo 0 > "/sys/fs/cgroup$cg/cgroup.freeze" 2>/dev/null ;; esac
@@ -895,16 +1070,23 @@ kill_ns() { # <mnt ns>: kills every process in it, waits up to 3 s; prints what 
     done
     w=0
     while [ $w -lt 15 ]; do
-        al=0
-        for q in /proc/[0-9]*; do [ "$(readlink "$q/ns/mnt" 2>/dev/null)" = "$1" ] && { al=1; break; }; done
-        [ $al = 0 ] && break
+        [ -n "$(ns_pids "$1")" ] || break
         sleep 0.2; w=$((w + 1))
     done
     echo "${kl# }"
 }
+# 0.5.79 test 12: busybox as this shell's root sees it. nsenter runs it inside the other namespace, where the
+# guest's app namespaces lose /data/adb once their /data binds (sorted before /apex) are unmounted: the S22 Ultra
+# One UI 9.5 return (Amir, test 11) unmounted 50 of 54, then "nsenter: can't execute '/data/adb/ksu/bin/busybox'"
+# for the /apex binds (tethering, service-bluetooth), and the check below rebooted the phone. /proc/<pid>/root
+# resolves in this shell's own namespace from any namespace with /proc.
+NSBB="/proc/$$/root$BB"
+[ -x "$NSBB" ] || NSBB=$BB
 seen=" "
-for p in /proc/[0-9]*; do
-    n=$(readlink "$p/ns/mnt" 2>/dev/null) || continue
+# 0.5.79 test 15: one busybox ls for every process's namespace (see ns_pids), the first pid of each namespace.
+for pn in $("$BB" ls -l /proc/[0-9]*/ns/mnt 2>/dev/null | "$BB" awk '{ split($(NF - 2), a, "/"); print a[3] "@" $NF }'); do
+    p=/proc/${pn%%@*}; n=${pn#*@}
+    [ -d "$p" ] || continue
     [ -n "$n" ] && [ -n "$I_NS" ] && [ "$n" != "$I_NS" ] || continue
     case "$seen" in *" $n "*) continue ;; esac
     seen="$seen$n "
@@ -916,7 +1098,7 @@ for p in /proc/[0-9]*; do
     u=0; t=0; pv=0
     for mp in $mps; do
         t=$((t + 1))
-        "$BB" nsenter -t "${p##*/}" -m -- "$BB" mount --make-private "$mp" 2>/dev/null && pv=$((pv + 1))
+        "$BB" nsenter -t "${p##*/}" -m -- "$NSBB" mount --make-private "$mp" 2>/dev/null && pv=$((pv + 1))
     done
     if [ $pv != $t ]; then
         say "stage mounts in another mount namespace ($n, pid ${p##*/} $(cat "$p/comm" 2>/dev/null)): only $pv of $t could be made private, none unmounted there"
@@ -927,8 +1109,31 @@ for p in /proc/[0-9]*; do
     fi
     err=""
     for mp in $mps; do
-        e=$("$BB" nsenter -t "${p##*/}" -m -- "$BB" umount -l "$mp" 2>&1) && u=$((u + 1)) || err="${err:-$mp: $e}"
+        e=$("$BB" nsenter -t "${p##*/}" -m -- "$NSBB" umount -l "$mp" 2>&1) && u=$((u + 1)) || err="${err:-$mp: $e}"
     done
+    # 0.5.79 test 13: binds stacked on one mount point. The list above is unique by mount point and one umount
+    # takes only the top one: the S22 Ultra One UI 9.5 return (Amir, test 12) unmounted 54 of 54 in WhatsApp's
+    # namespace and the check below still found the guest's SamsungDeviceHealthManagerService_patched.apk bind
+    # under it, and rebooted. That namespace is read again and what is left unmounted, up to three more rounds.
+    r=0
+    while [ $u = $t ] && [ $r -lt 3 ]; do
+        more=$("$BB" awk -v s="$S/" -v r="/local/tmp/oneos/" 'index($5, s) == 1 || index($4, r) == 1 {print $5}' "$p/mountinfo" 2>/dev/null | "$BB" sort -r -u)
+        [ -n "$more" ] || break
+        r=$((r + 1))
+        for mp in $more; do
+            t=$((t + 1))
+            "$BB" nsenter -t "${p##*/}" -m -- "$NSBB" mount --make-private "$mp" 2>/dev/null
+            e=$("$BB" nsenter -t "${p##*/}" -m -- "$NSBB" umount -l "$mp" 2>&1) && u=$((u + 1)) || err="${err:-$mp: $e}"
+        done
+    done
+    [ $r = 0 ] || say "  stacked stage mounts there: $r more round(s)"
+    # 0.5.79 test 15: what counts is what is left. Amir R3879: in every app namespace the stacked round's umount of the
+    # SDHMS apk bind said "Invalid argument" (the lazy umount before it had already taken it) and nothing of the stage
+    # was left there, yet the namespace was counted failed and its app killed.
+    if [ $u != $t ] && [ -z "$("$BB" awk -v s="$S/" -v r="/local/tmp/oneos/" 'index($5, s) == 1 || index($4, r) == 1' "$p/mountinfo" 2>/dev/null)" ]; then
+        say "  nothing of the stage left there ($((t - u)) umount error(s) on mounts already gone: ${err%%: *})"
+        u=$t
+    fi
     say "stage mounts in another mount namespace ($n, pid ${p##*/} $(cat "$p/comm" 2>/dev/null)): $t made private, $u of $t unmounted there"
     # 0.4.50: who holds what stays (owner's Fold, 2026-11-04 22:02: a long-lived sh kept rootfs, proc and
     # sys, and the failsafe below rebooted): the namespace's processes by name, parent, uid, and the
@@ -1054,6 +1259,17 @@ for p in /proc/[0-9]*; do
     # still sharing the container's mount namespace. Gate B rechecks.
     [ -n "$GUEST_NS" ] && [ "$(readlink "$p/ns/mnt" 2>/dev/null)" = "$GUEST_NS" ] && g=$((g + 1))
 done
+# 0.5.79 test 13 (Galaxy A24 ColorOS, R3863): one guest process outlived the kill loop and the phone rebooted with no
+# name in the log. Who it is (name, state, parent), thawed and killed once more (a frozen cgroup holds back
+# SIGKILL), then counted again; the failsafe stays for one that still will not go.
+if [ $g != 0 ] && [ -n "$GUEST_NS" ] && [ "$GUEST_NS" != "$I_NS" ] && [ "$GUEST_NS" != "$B_NS" ] && [ "$GUEST_NS" != "$SELF_NS" ]; then
+    say "  $g guest process(es) outlived the kill loop: $(kill_ns "$GUEST_NS")"
+    for p in $(ns_pids "$GUEST_NS"); do
+        p=/proc/$p
+        say "  still there: pid ${p##*/} $(cat "$p/comm" 2>/dev/null) $("$BB" awk '/^State:/ {print $2}' "$p/status" 2>/dev/null) wchan $(cat "$p/wchan" 2>/dev/null) parent $("$BB" awk '/^PPid:/ {print $2}' "$p/status" 2>/dev/null)"
+    done
+    g=$(ns_pids "$GUEST_NS" | "$BB" wc -l)
+fi
 [ $g = 0 ] || failsafe "$g guest processes still running"
 [ "$(getprop init.svc.zygote)" != running ] && ! pidof system_server >/dev/null || failsafe "One UI's zygote or system_server started before the return was ready"
 # Props before any One UI daemon reads them: the guest's own (added and
@@ -1081,12 +1297,49 @@ done
 # restarted and set it once.
 for k in ro.control_privapp_permissions \
          audio.offload.disable audio.deep_buffer.media audio.offload.video vendor.audio.offload.track.enable \
-         service.bootanim.exit oneos.guest.powerctl oneos.vivo.inner_display qemu.hw.mainkeys vold.has_adoptable; do
+         service.bootanim.exit oneos.guest.powerctl oneos.vivo.inner_display qemu.hw.mainkeys vold.has_adoptable \
+         sys.shutdown.requested; do
     put_back "$k"
 done
+# 0.5.56: sys.shutdown.requested is what a guest's ShutdownThread sets before it asks to reboot (the
+# guarded rebootOrShutdown ends the session instead). Left in place, One UI's system_server read it at
+# its start (SystemServer.performPendingShutdown) and rebooted the phone 1 s after the in-place
+# return, temp root and the tunnel lost (A36 Evolution X 11-29 11:29: its Restart SystemUI went
+# through the guest's ShutdownThread; last_kmsg "Got shutdown_command 'reboot,'").
+[ -z "$(getprop sys.shutdown.requested)" ] || [ "$(getprop sys.shutdown.requested)" = "$(base_prop sys.shutdown.requested)" ] ||
+    failsafe "sys.shutdown.requested is still the guest's: One UI's system_server would reboot the phone at its start"
+# 0.5.56: the panel's local HBM (the in-display fingerprint spot) off. The guest arms it (1) while its fingerprint
+# overlay is up and lights it (2) on a touch (guest_seh_arm.py, OneOSSehTouch); stopped with it armed, One UI came
+# back with a bright circle over the sensor that stayed (owner, A36: "the HBM fp icon is stuck there and I don't even
+# have fp set up in One UI"). One UI arms it again itself when it shows its own fingerprint icon.
+LHBM=/sys/class/lcd/panel/local_hbm
+if [ -f "$LHBM" ] && [ ! -L "$LHBM" ]; then
+    v=$(cat "$LHBM" 2>/dev/null)
+    case "$v" in 1|2) echo 0 > "$LHBM" 2>/dev/null && echo "Return: local HBM was $v (fingerprint spot left on by the guest): off" ;; esac
+    # 0.5.73: owner and mode as One UI had them (oneos_switch.sh gave the node to the system user for the guest).
+    if [ -s "$S/host_lhbm_owner" ]; then
+        read -r lo lm < "$S/host_lhbm_owner"
+        chown "$lo" "$LHBM" 2>/dev/null && chmod "$lm" "$LHBM" 2>/dev/null &&
+            echo "Return: local HBM owner/mode back to $lo $lm" && rm -f "$S/host_lhbm_owner"
+    fi
+fi
+GREEN=/sys/class/lcd/panel/fp_green_circle
+if [ -f "$GREEN" ] && [ ! -L "$GREEN" ]; then
+    [ "$(cat "$GREEN" 2>/dev/null)" = 1 ] && echo 0 > "$GREEN" 2>/dev/null && echo "Return: the panel's fingerprint light circle was on: off"
+    if [ -s "$S/host_green_owner" ]; then
+        read -r go gm < "$S/host_green_owner"
+        chown "$go" "$GREEN" 2>/dev/null && chmod "$gm" "$GREEN" 2>/dev/null &&
+            echo "Return: light circle owner/mode back to $go $gm" && rm -f "$S/host_green_owner"
+    fi
+fi
+# 0.5.57: the battery driver's screen state back to on (guest_start writes the guest's screen off/on there for the
+# charging limits). One UI comes back with its screen on and writes it again only at its next change.
+BLCD=/sys/class/power_supply/battery/lcd
+if [ -f "$BLCD" ] && [ ! -L "$BLCD" ]; then echo 1 > "$BLCD" 2>/dev/null; fi
 [ "$(getprop qemu.hw.mainkeys)" = "$(base_prop qemu.hw.mainkeys)" ] ||
     failsafe "qemu.hw.mainkeys is still the guest's ($(getprop qemu.hw.mainkeys)): One UI would start without its navigation bar"
 for k in $(getprop | "$BB" sed -n 's/^\[\(log\.tag\.[^]]*\)\]: .*/\1/p'); do put_back "$k"; done
+put_back log.tag
 # debug.* (surfaceflinger, hwui, renderengine) the guest set through the shared
 # property service: One UI's surfaceflinger reads them at start.
 getprop > "$S/inplace_props.mid"
@@ -1119,10 +1372,10 @@ if ip rule show 2>/dev/null | "$BB" grep -q '^14999:.*lookup 4242'; then
     ip route flush table 4242 2>/dev/null
 fi
 "$BB" grep -q '^14999:' "$BASE/iprule" || ! ip rule show 2>/dev/null | "$BB" grep -q '^14999:' || say "!!! ip rule 14999 still there"
-# net_fix.sh's copies of netd's explicit-network rules (0.4.61), unless One UI had 14998 itself.
+# net_fix.sh's copies of netd's explicit-network and VPN rules, unless One UI had 14998 itself.
 if ! "$BB" grep -q '^14998:' "$BASE/iprule"; then
     n=0
-    while [ $n -lt 32 ] && ip rule del priority 14998 2>/dev/null; do n=$((n + 1)); done
+    while [ $n -lt 256 ] && ip rule del priority 14998 2>/dev/null; do n=$((n + 1)); done
 fi
 # guest_prepare.sh re-made /dev/block/loop50-150 and /dev/loop50-150 with mknod:
 # their SELinux label is gone (One UI's apexd and vold need loop_device).
@@ -1166,6 +1419,18 @@ if [ -s "$BASE/linkerconfig" ]; then
     if [ -n "$LCD" ]; then say "!!! /linkerconfig changed since the switch: $LCD"; else say "/linkerconfig as at the switch"; fi
 fi
 oneos_boot_release_display
+# The session's copy of the composer's privacy offsets, with its smaller DimmingWidth (oneos_switch.sh's preflight, for HyperOS's
+# privacy regions) goes before One UI's composer starts again, so One UI runs with Samsung's own value.
+PDO=/vendor/etc/display/privacy_regions_offsets.xml
+if "$BB" awk -v m="$PDO" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null; then
+    "$BB" nsenter -t 1 -m -- "$BB" umount -l "$PDO" 2>/dev/null
+    if "$BB" awk -v m="$PDO" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null; then
+        say "Privacy regions: the session's copy is still bound over $PDO (One UI's composer starts with the session's DimmingWidth until a reboot)"
+    else
+        say "Privacy regions: Samsung's own $PDO back ($("$BB" nsenter -t 1 -m -- grep -o '<DimmingWidth>[0-9]*</DimmingWidth>' "$PDO" 2>/dev/null))"
+    fi
+fi
+rm -f "$S/pd_edge_bound"
 setprop ctl.restart "$COMPOSER_SVC"
 # The SM8550 phones (Galaxy S23) have only the HIDL composer
 # (android.hardware.graphics.composer@2.x): waiting for the AIDL one rebooted
@@ -1197,7 +1462,21 @@ for s in $AHAL; do setprop ctl.stop $s; done
 for s in $AHAL; do setprop ctl.start $s; done
 rm -f $S/host_audio_hal_svcs
 setprop ctl.start audioserver
-wait_found media.audio_policy 20 || failsafe "One UI's audioserver did not register"
+# 0.5.63 (A36 ColorOS pr456test5): after an audio HAL restart loop in the session One UI's audioserver did not
+# register in 20 s and the failsafe rebooted (temp root lost). Once more from a clean state before that: both
+# stopped, the HAL started alone, then the audioserver.
+if ! wait_found media.audio_policy 20; then
+    say "audio: One UI's audioserver did not register in 20 s (audioserver $(getprop init.svc.audioserver), HAL ${AHAL:-?}); both once more"
+    [ -n "$AHAL" ] || AHAL=$(getprop | sed -n 's/^\[init\.svc\.\(vendor\.audio-hal[^]]*\)\]: \[\(running\|restarting\)\]$/\1/p' | tr '\n' ' ')
+    setprop ctl.stop audioserver
+    for s in $AHAL; do setprop ctl.stop $s; done
+    sleep 2
+    for s in $AHAL; do setprop ctl.start $s; done
+    sleep 1
+    setprop ctl.start audioserver
+    wait_found media.audio_policy 20 || failsafe "One UI's audioserver did not register (also after a second start)"
+    say "audio: One UI's audioserver registered at the second start"
+fi
 # The camera HALs first (0.4.38): the guest's Samsung Camera drove them for the
 # whole session and the camera worker set their fold posture; One UI's camera
 # glitched after a return until a reboot (F8U test9), which restarts them too.
@@ -1259,6 +1538,17 @@ if [ -n "$zn" ] && [ "$(base_prop init.svc.zygote_next)" = running ]; then
     say "One UI's zygote_next $zn at the return, children: ${kids:-none}; restarting it"
     setprop ctl.restart zygote_next
 fi
+if [ -f "$S/hyper_reset" ]; then
+    [ "$(getprop init.svc.vendor.samsung.hardware.hyper-default)" = running ] && setprop ctl.restart vendor.samsung.hardware.hyper-default 2>/dev/null || true
+    [ "$(getprop init.svc.vendor.samsung.power-default)" = running ] && setprop ctl.restart vendor.samsung.power-default 2>/dev/null || true
+    rm -f "$S/hyper_reset"
+    say "Samsung HyPer/Power HAL restarted for One UI return"
+fi
+if [ -f "$S/perfsdk_stopped" ]; then
+    setprop ctl.start perfsdkserver 2>/dev/null || true
+    rm -f "$S/perfsdk_stopped"
+    say "Samsung perfsdkserver restarted for One UI return"
+fi
 setprop ctl.restart netd
 n=0
 while [ $n -lt 20 ] && [ "$(getprop init.svc.zygote)" != running ]; do sleep 0.5; n=$((n + 1)); done
@@ -1283,9 +1573,14 @@ while [ $t -lt 60 ]; do
     # Two pids: a child system_server forked and has not exec'd yet; ask again.
     ss=$(pidof system_server); case "$ss" in *" "*) ss="" ;; esac
     [ -n "$ss" ] && break
+    # A zygote still "stopping" at the start above ignored ctl.start and then stayed stopped (E55 1f8f34ac 12-13: the
+    # failsafe rebooted the phone 60 s later): started again once init has it stopped.
+    case "$(getprop init.svc.zygote)" in
+        stopped|"") setprop ctl.start zygote; say "One UI's zygote was stopped after $t s: started again" ;;
+    esac
     sleep 1; t=$((t + 1))
 done
-[ -n "$ss" ] || failsafe "One UI's system_server did not start in 60 s"
+[ -n "$ss" ] || failsafe "One UI's system_server did not start in 60 s (zygote: $(getprop init.svc.zygote))"
 say "One UI's system_server $ss"
 t=0; up=0
 while :; do

@@ -10,7 +10,7 @@ import java.util.Locale
  * packages too, and its updater, com.infinity.updater, tells it apart.
  */
 /** PIXELOS (0.5.35): the PixelOS custom ROM, its own system (card, artwork, guest data), never Google's Pixel builds. */
-enum class SystemFamily { COLOROS, PIXEL, INFINITYX, HYPEROS, NOTHING, OXYGENOS, ORIGINOS, LINEAGE, ONEUI, PIXELOS }
+enum class SystemFamily { COLOROS, PIXEL, INFINITYX, HYPEROS, NOTHING, OXYGENOS, ORIGINOS, LINEAGE, ONEUI, PIXELOS, MOTOROLA }
 
 /**
  * One OneOS OS image as friends download it (a gzip of the ext4 system
@@ -141,6 +141,10 @@ object Images {
     /** Starts with "oneui": switcher/assets/boot_status.sh names the boot splash from it. */
     const val ID_ONEUI95 = "oneui95-s948b"
     const val ID_PIXELOS_ONYX = "pixelos17-onyx"
+    const val ID_EVOX_GARNET = "evox17-garnet"
+    const val ID_ANDROID18_GSI = "android18-gsi"
+    const val ID_PIXEL18_PANTHER = "pixel18-panther"
+    const val ID_HELLOUI17 = "helloui17-wukong"
 
     /** Where root stages the unpacked image. */
     const val STAGE_NAME = "system.raw"
@@ -652,12 +656,13 @@ object Images {
         blurb = "Samsung's One UI 9.5 (Android 17) from the Galaxy S26 Ultra, for phones on One UI 9. With Google apps.",
         downloadUrl = SHARED_FOLDER_URL,
         sdk = 37,
-        buildId = "S948BXXU6ZZKN",
-        gzName = "OneOS_OneUI9.5_S26Ultra.img.gz",
-        gzBytes = 7_890_863_374L,
-        gzSha256 = "2cf64284a3d72a7a2e4d9ce759010c4adcd5d43817f8c18c36d296f272c93a34",
-        rawBytes = 14_259_888_128L,
-        rawSha256 = "82ddc8561a2687f041c2820a0d910f266b3b71753582a65ebff0cec7e8d0bbe4",
+        // 0.5.78: One UI 9.5 beta 3 (S948BXXU7ZZLC, 2026-12-05 patch); beta 2 was S948BXXU6ZZKU (0.5.57), beta 1 S948BXXU6ZZKN.
+        buildId = "S948BXXU7ZZLC",
+        gzName = "OneOS_OneUI9.5b3_S26Ultra.img.gz",
+        gzBytes = 7_921_090_602L,
+        gzSha256 = "8531cabff7050aa449b0d74af059897883603ef4376aaf8853c61ce977827c7c",
+        rawBytes = 14_266_609_664L,
+        rawSha256 = "5f7c588d6c5d05be40efc7dc69cb0e3a24a8cfdda7a82794c16a5fc5feddadd2",
         testedOn = null,
         cpuRequired = emptyList(),
         cpuUsedByApps = emptyList(),
@@ -707,7 +712,131 @@ object Images {
         family = SystemFamily.PIXELOS,
     )
 
-    val ALL: List<ImageRef> = listOf(FIND_N6, FIND_X9U_IN_1105, PIXEL_YOGI, PIXEL_KODIAK, PIXEL_KOMODO, INFINITYX, HYPEROS_LHASA, HYPEROS_HONGKONG, NOTHING_METROID, NOTHING_ASTEROIDS, OXYGEN16, OXYGEN17_PAD, ORIGINOS7, LINEAGE24, ONEUI95, PIXELOS_ONYX)
+    /**
+     * Evolution X 12.4 (0.5.56, testing on the Galaxy A36): the Redmi Note 13 Pro 5G (garnet) build
+     * EvolutionX-17.0-20261117-garnet-12.4-Official, LineageOS-based with Google's apps and the Pixel launcher, prepared
+     * with MysticGSI (--type=custom --no-debloat). garnet's Snapdragon 7s Gen 2 has the A36's Cortex-A78/A55 cores (ARMv8.2):
+     * no PAuth retaa or RCpc2 ldapur in linker64, libc, libutils, libbinder, libhwui, surfaceflinger, init or
+     * libandroid_runtime (objdump). Google services from its own gmssystem payload. In the Pixel family for the A36 test
+     * (the A36 has no other Pixel-family image); its data is told by org.evolution.updater (oneos_root.sh data_family).
+     */
+    val EVOX_GARNET = ImageRef(
+        id = ID_EVOX_GARNET,
+        label = "Evolution X 17, Redmi Note 13 Pro build",
+        shortName = "Evolution X",
+        name = "Evolution X",
+        variant = null,
+        blurb = "Evolution X (Android 17): Pixel style with deep customization, built for the Galaxy A series' CPUs.",
+        downloadUrl = SHARED_FOLDER_URL,
+        sdk = 37,
+        buildId = "CP2A.260605.016",
+        gzName = "OneOS_EvolutionX17_RedmiNote13Pro.img.gz",
+        gzBytes = 3_224_316_422L,
+        gzSha256 = "1eb2c32d932f4c0fbbee8624dcb02251aaa689a5e32c924eadea0d17a2beeb9f",
+        rawBytes = 6_170_165_248L,
+        rawSha256 = "1e6b04abd7bfcc6b5bc56171cc17f5f98f70db016f96eaa7118060ece3b8845b",
+        testedOn = null,
+        cpuRequired = emptyList(),
+        cpuUsedByApps = emptyList(),
+        googleServices = true,
+        presentsGms = true,
+        family = SystemFamily.PIXEL,
+    )
+
+    /**
+     * Android 18 Developer Preview (testing on the Galaxy A36, owner 12-05: "Android18 is up. Wanna try it on A36"):
+     * Google's own GSI with Google's apps, gsi_gms_arm64-exp-DP21.261120.006 from developer.android.com (SDK 37.2,
+     * security patch 2026-11-05), prepared with MysticGSI (--type=custom, no debloat). Its linker64 carries MOPS, SME and
+     * SVE paths behind runtime CPU checks, as PixelOS's did. In the Pixel family for its data (Google's launcher), with
+     * a card of its own (its default wallpaper behind "18 Android").
+     */
+    val ANDROID18_GSI = ImageRef(
+        id = ID_ANDROID18_GSI,
+        label = "Android 18 Developer Preview, Google GSI",
+        shortName = "Android 18",
+        name = "Android 18",
+        variant = null,
+        blurb = "Android 18 Developer Preview: Google's own build with Google's apps. A preview: expect rough edges.",
+        downloadUrl = SHARED_FOLDER_URL,
+        sdk = 37,
+        buildId = "DP21.261120.006",
+        gzName = "OneOS_Android18_GSI_DP21.img.gz",
+        gzBytes = 2_132_809_999L,
+        gzSha256 = "9bb2391ff46e16ac10b4579782966c66d339a1584c3e282ac8d104defcacf532",
+        rawBytes = 4_274_835_456L,
+        rawSha256 = "276649ea4a7af0c2dc8bf540dc5c59eb130592601ae244eda170a5b4fdcbfa22",
+        testedOn = null,
+        cpuRequired = emptyList(),
+        cpuUsedByApps = emptyList(),
+        googleServices = true,
+        // Google's apps are in its product partition: no gmssystem module staged, nothing to present.
+        presentsGms = false,
+        family = SystemFamily.PIXEL,
+    )
+
+    /**
+     * Android 18 Developer Preview for the Pixel 7 (testing on the Galaxy A36, owner 12-05: "this GSI seems very basic.
+     * Could we maybe try Pixel's firmware"): Google's factory image panther_beta-dp21.261120.006 (system, system_ext,
+     * product), prepared with MysticGSI (--type=pixel, no debloat). The Pixel 7's Tensor G2 has the A36's core generation
+     * (Cortex-X1/A78/A55): no PAuth retaa/braa or RCpc2 ldapur in linker64, libc, libbinder, libhwui, surfaceflinger, init
+     * or libandroid_runtime (the Pixel 9 builds stop on those). The same DP21 platform as [ANDROID18_GSI], so the same
+     * preview handling; Google's apps from its product partition. Pixel family for its data, a card of its own.
+     */
+    val PIXEL18_PANTHER = ImageRef(
+        id = ID_PIXEL18_PANTHER,
+        label = "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
+        shortName = "Pixel 18",
+        name = "Pixel 18",
+        variant = null,
+        blurb = "Android 18 Developer Preview with the full Pixel experience, from the Pixel 7's build. A preview: expect rough edges.",
+        downloadUrl = SHARED_FOLDER_URL,
+        sdk = 37,
+        buildId = "DP21.261120.006",
+        gzName = "OneOS_Pixel7_Android18_DP21.img.gz",
+        gzBytes = 3_300_412_688L,
+        gzSha256 = "ee241b04ddaf599c4a4f0458279fd810d87d129377bc33a0019896ac2cdba95e",
+        rawBytes = 6_322_204_672L,
+        rawSha256 = "8c3185baffaba2844286de8d9c8a1aaf5d7da3685b48abfb3a4bc866d68bc0e1",
+        testedOn = null,
+        cpuRequired = emptyList(),
+        cpuUsedByApps = emptyList(),
+        googleServices = true,
+        // Google Play services from its product APEX, staged as gmssystem_payload.img (as PixelOS).
+        presentsGms = true,
+        family = SystemFamily.PIXEL,
+    )
+
+    /**
+     * Motorola Hello UI 17 (owner's A36 test, 12-19: "I wanna try HelloUI 17", "Its Motorolas new UI"): the motorola
+     * signature 27 (wukong) build A172CW.36-35-1 (RETAIL, 2026-11-07), Android 17 with Google's apps and the new Hello UI
+     * (12-20: the edge 70 fusion build booted but "doesnt have the new HelloUi UI that Moto Signature 27 has"). Its system,
+     * system_ext and product made one image with MysticGSI (--no-debloat). Motorola's own family for its data
+     * (com.motorola. packages), with Moto's boot visual as the card.
+     */
+    val HELLOUI17 = ImageRef(
+        id = ID_HELLOUI17,
+        label = "Hello UI 17, motorola signature 27 build",
+        shortName = "Hello UI",
+        name = "Hello UI 17",
+        variant = null,
+        blurb = "Motorola's Hello UI (Android 17) with Moto's own apps and gestures.",
+        downloadUrl = SHARED_FOLDER_URL,
+        sdk = 37,
+        buildId = "A172CW.36-35-1",
+        gzName = "OneOS_HelloUI17_Signature27.img.gz",
+        gzBytes = 10_111_011_035L,
+        gzSha256 = "69090d54bba7a020ba37599e1a56b3b120ff31b049bf4c19ba8b4ac89c86e8ba",
+        rawBytes = 17_787_023_360L,
+        rawSha256 = "678135b00a9e708f9e688b1358214d486cad0466dfa094c236669a496e785416",
+        testedOn = null,
+        cpuRequired = emptyList(),
+        cpuUsedByApps = emptyList(),
+        googleServices = true,
+        presentsGms = true,
+        family = SystemFamily.MOTOROLA,
+    )
+
+    val ALL: List<ImageRef> = listOf(FIND_N6, FIND_X9U_IN_1105, PIXEL_YOGI, PIXEL_KODIAK, PIXEL_KOMODO, INFINITYX, HYPEROS_LHASA, HYPEROS_HONGKONG, NOTHING_METROID, NOTHING_ASTEROIDS, OXYGEN16, OXYGEN17_PAD, ORIGINOS7, LINEAGE24, ONEUI95, PIXELOS_ONYX, EVOX_GARNET, ANDROID18_GSI, PIXEL18_PANTHER, HELLOUI17)
 
     fun byId(id: String, images: List<ImageRef> = ALL): ImageRef? = images.firstOrNull { it.id == id }
 

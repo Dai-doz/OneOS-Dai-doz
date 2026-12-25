@@ -1,5 +1,7 @@
 package com.fahadali.oneos.report
 
+import com.fahadali.oneos.AppText
+import com.fahadali.oneos.R
 import com.fahadali.oneos.BuildConfig
 import android.os.Build
 import com.fahadali.oneos.core.model.CustomRomRule
@@ -39,17 +41,17 @@ object ReportSender {
     /**
      * 0.5.24: reports are posted from the user's own Telegram into the private OneOSReports group (files only,
      * slow mode; reports/tgbot.py checks OneOS-group membership, files each report and replies). This link asks to
-     * join; the bot lets members of the OneOS group in. The Telegram apps tried first, in this order, for Share.
+     * join; the bot lets members of the OneOS group in. The Telegram apps tried first for Share are
+     * [com.fahadali.oneos.core.model.Reports.TELEGRAM_PACKAGES] (shared with the guest app since 12-20).
      */
     const val REPORTS_INVITE = "https://t.me/+mKhV2d_lcJs4YjQ8"
-    val TELEGRAM_PACKAGES = listOf("org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram", "com.fahadali.xgram")
 
     /** Sign-in (0.5.16): the code and the t.me link to open; the user taps Start there. */
     fun signin(): Pair<String, String> {
         check(available) { "this build has no report service" }
         val (code, text) = post("/v1/signin", "application/json", 0) {}
         if (code != 200) throw Failed(message(code, text))
-        return ReportReply.signin(text) ?: throw Failed("The report service gave no sign-in link")
+        return ReportReply.signin(text) ?: throw Failed(AppText.get(R.string.report_no_signin_link))
     }
 
     /** Asks whether the user pressed Start for [code]. */
@@ -182,10 +184,10 @@ object ReportSender {
     private fun message(code: Int, text: String): String {
         val reason = Regex("\"error\"\\s*:\\s*\"([^\"]{1,200})\"").find(text)?.groupValues?.get(1)
         return when (code) {
-            403 -> reason ?: "The report service refused this report"
-            503 -> "Telegram could not be checked right now: try again in a minute"
-            429 -> "Too many reports from this network right now: try again in a minute"
-            else -> "The report service answered $code${reason?.let { " ($it)" } ?: ""}"
+            403 -> reason ?: AppText.get(R.string.report_refused)
+            503 -> AppText.get(R.string.report_telegram_unchecked)
+            429 -> AppText.get(R.string.report_too_many)
+            else -> AppText.get(R.string.report_service_answered, code, reason?.let { " ($it)" } ?: "")
         }
     }
 }
